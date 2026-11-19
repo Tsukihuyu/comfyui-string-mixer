@@ -162,6 +162,40 @@ check("加权的词条仍受保护（括号内有逗号也不炸）",
       segs(set_weight("a [b, c], d", 0, 0.05)),
       ["(a [b, c]:1.05)", "d"])
 
+print("\n[9] 表情保护：只有「独立成词」的表情不拆")
+check("列表里的表情单独成词",
+      segs("apple, sun, :d, flower"), ["apple", "sun", ":d", "flower"])
+check("冒号 + 单字符的各种形态",
+      segs(":p, :/, :|, :<, :>, :t, :q, :i, :c, :s"),
+      [":p", ":/", ":|", ":<", ":>", ":t", ":q", ":i", ":c", ":s"])
+check("括号眼 >:) >:(",
+      segs(">:), >:("), [">:)", ">:("])
+check("表情跟在同一段词后面也不炸",
+      segs("smile :d, blush"), ["smile :d", "blush"])
+check("分号表情 ;3",
+      segs("smile ;3, ok"), ["smile ;3", "ok"])
+check("紧贴词尾的 :d 不救（后接字母，仍按标签拆）",
+      segs("happy:dface, dog"), ["happy:", "dface", "dog"])
+check("紧贴词尾的 :d 不救（后接逗号）",
+      segs("smile:d, x"), ["smile:", "d", "x"])
+check("冒号标签照旧（标签后接单词）",
+      segs("Style:anime"), ["Style:", "anime"])
+check("标签后接空格照旧",
+      segs("Style: anime"), ["Style:", "anime"])
+check("比例 / 时间 / 权重不受影响",
+      segs("16:9, 3:00, cat:1.5"), ["16:9", "3:00", "cat:1.5"])
+check("分号当分隔符照旧（前后贴词）",
+      segs("a;3 b"), ["a", "3 b"])
+check("表情段能照常开关",
+      apply_toggle("1girl, :d, smile", "[1,0,1]"), "1girl, smile")
+check("表情各自成段",
+      len(segs("1girl, :d, :p, :3, smile")), 5)
+check("表情段带下标自洽",
+      [(b, s, e) for b, _bf, s, e in split_spans("1girl, :d, x") if "1girl, :d, x"[s:e] != b],
+      [])
+check(":> 里的 > 不再去闭合前面的 <（括号误配已修）",
+      segs("ab < x, y :> z"), ["ab < x", "y :> z"])
+
 print()
 if failures:
     print(f"失败 {len(failures)} 项 ✘")
