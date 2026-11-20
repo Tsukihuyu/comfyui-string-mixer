@@ -51,9 +51,9 @@ def run(cls, **overrides):
 
 # ---- 0) 模块级映射 ----
 print("== 模块映射 ==")
-check("注册表：mixer 家族 9 个 + skillprompt 2 个",
+check("注册表：mixer 家族 10 个 + skillprompt 2 个",
       sorted(mod.NODE_CLASS_MAPPINGS),
-      ["CameraMixer", "PromptFileLoader", "PromptSanitizer", "PromptToggle",
+      ["CameraMixer", "CameraRig", "PromptFileLoader", "PromptSanitizer", "PromptToggle",
        "SkillPromptLayoutCompiler", "SkillPromptOptimizer",
        "StringMixer", "StringMixer5", "StringMixer7", "TextGateSplit", "TextSnapshot"])
 check("3框版显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["StringMixer"], "🧵 文本混合 3 / Text Mix 3")
@@ -402,7 +402,9 @@ def cfg_json(**d):
     return json.dumps(d)
 
 
-check("显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["CameraMixer"], "🎥 相机镜头 / Camera Rig")
+check("旧节点显示名（标了弃用）", mod.NODE_DISPLAY_NAME_MAPPINGS["CameraMixer"],
+      "🎥 相机镜头 / Camera Rig（旧·将弃用）")
+check("新节点显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["CameraRig"], "🎥 相机镜头 / Camera Rig")
 check("类别", CM.CATEGORY, "String-Mixer")
 check("输出端口名", CM.RETURN_NAMES, ("相机提示词",))
 check("_cfg / 机位 / 焦距 / 权重都是可选输入（界面上不占格子）",
