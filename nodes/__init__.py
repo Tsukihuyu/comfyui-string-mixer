@@ -1,6 +1,7 @@
 """mixer 家族节点：每个功能一个模块，这里汇总注册表。"""
 
 from .camera import CameraMixer
+from .camera_rig import CameraRig
 from .files import PromptFileLoader
 from .gates import TextGateSplit, TextSnapshot
 from .mixers import PromptSanitizer, StringMixer, StringMixer5, StringMixer7
@@ -14,6 +15,7 @@ NODE_CLASS_MAPPINGS = {
     "PromptFileLoader": PromptFileLoader,
     "PromptToggle": PromptToggle,
     "CameraMixer": CameraMixer,
+    "CameraRig": CameraRig,
     "TextSnapshot": TextSnapshot,
     "TextGateSplit": TextGateSplit,
 }
@@ -25,7 +27,8 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "PromptSanitizer": "🧼 提示词净化 / Prompt Cleaner",
     "PromptFileLoader": "📄 提示词文件 / Prompt File",
     "PromptToggle": "💥 提示词炸词 / Prompt Toggle",
-    "CameraMixer": "🎥 相机镜头 / Camera Rig",
+    "CameraMixer": "🎥 相机镜头 / Camera Rig（旧·将弃用）",
+    "CameraRig": "🎥 相机镜头 / Camera Rig",
     "TextSnapshot": "⛩ 文本闸门 / Text Gate",
     "TextGateSplit": "⛩ 闸门炸词 / Text Gate Toggle",
 }
