@@ -1168,6 +1168,19 @@ function renderForm(node, body, cfg) {
 }
 
 /* ------------------------------------------------------- 排队注入 */
+// weight_mode 是枚举输入，后端会校验；这里把 _cfg 的模式键翻译成档名。
+// 两个来源必须是同一份（_cfg.weight.mode），否则面板选的和出图又对不上。
+const WM_LABEL = { bsk: "bsk 默认", custom: "自定义上限", raw: "关闭权重 (裸词)" };
+
+function weightModeLabel(node) {
+  try {
+    const c = JSON.parse(node.properties?.[CFG_KEY] || "{}");
+    return WM_LABEL[c?.weight?.mode] || WM_LABEL.bsk;
+  } catch {
+    return WM_LABEL.bsk;
+  }
+}
+
 let injectionInstalled = false;
 function installInjection() {
   if (injectionInstalled) return;
@@ -1188,9 +1201,9 @@ function installInjection() {
       entry.inputs.dof = r.dofKey;
       entry.inputs.tilt = !!r.tilt;
       entry.inputs.weighted = !!r.weighted;
-      // 权重模式的唯一真源是 _cfg.weight.mode（面板写的那份）。
-      // 这里塞任何常量都会把它盖掉：面板选「裸词」也会照出权重词。
-      entry.inputs.weight_mode = "";
+      // 权重模式跟着 _cfg.weight.mode 走（面板写的唯一真源）。
+      // 别在这里塞常量：那样面板选「裸词」也照出权重词。
+      entry.inputs.weight_mode = weightModeLabel(node);
       entry.inputs._cfg = node.properties?.[CFG_KEY] || "";
     }
     return res;
