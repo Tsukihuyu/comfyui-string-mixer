@@ -22,6 +22,16 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 
 ## Changelog
 
+### 1.4.0 — the camera moved onto a celestial sphere, and every tag is editable
+
+- **New node `CameraRig`**: the camera travels across a sphere while a grey-white dot marks the subject at the centre. Drag sideways for azimuth, vertically for elevation, scroll (or the rail on the right) for shot size — all three axes are continuous, not stepped.
+- **Gears instead of numbers**: lens (fisheye / wide / normal / tele / off) and depth of field (shallow / mild / neutral / deep / off) became buttons. No more `focal_mm` or `f_stop` — image models can't read `85mm` or `f/1.4`, they only understand `wide angle` and `shallow depth of field`.
+- **bsk weight scale**: azimuth budget 10, elevation `|el|×11`, distance / dof / tilt fixed at 1.0. Switch to "custom caps" to set all five independently.
+- **Azimuth deadzone**: within ±5° of front / back / left / right only that direction is emitted at full weight; outside it, weights split by angle.
+- **Every tag is editable**: the 设置 button opens a nine-section panel — azimuth ratios, azimuth locked directions, elevation, distance, lens, dof, tilt, weights, fine tuning. Each tag's text can be edited and switched off individually, effective immediately.
+- **Two view modes**: fixed 30° pitch by default; "follow" looks down from above in the northern hemisphere and flips below the equator.
+- The old `CameraMixer` is still registered, marked deprecated, so existing workflows keep working.
+
 ### 1.3.1 — the weight +/- no longer drifts upward
 
 - The `＋` / `－` weight buttons are now drawn as vectors. They used fullwidth glyphs, and although the boxes were centred the ink sat 7px / 4px above the baseline by different amounts — which read as each symbol drifting upward and sitting unevenly.
