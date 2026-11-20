@@ -697,9 +697,10 @@ function readVals(node) {
 
 let syncTimer = 0;
 function syncProps(node) {
-  // 拖拽时不每帧写；松手/点击后统一落盘一次
-  clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => {
+  // 拖拽时不每帧写；松手/点击后统一落盘一次。
+  // 计时器挂在节点上：两张相机图同时拖时，模块级的单定时器会互相取消。
+  clearTimeout(node._syncTimer);
+  node._syncTimer = setTimeout(() => {
     const r = node.rig || defaultRig();
     node.properties = node.properties || {};
     node.properties[VALS_KEY] = {
@@ -1187,7 +1188,9 @@ function installInjection() {
       entry.inputs.dof = r.dofKey;
       entry.inputs.tilt = !!r.tilt;
       entry.inputs.weighted = !!r.weighted;
-      entry.inputs.weight_mode = node.properties?.camera_rig_weight_mode || "bsk 默认";
+      // 权重模式的唯一真源是 _cfg.weight.mode（面板写的那份）。
+      // 这里塞任何常量都会把它盖掉：面板选「裸词」也会照出权重词。
+      entry.inputs.weight_mode = "";
       entry.inputs._cfg = node.properties?.[CFG_KEY] || "";
     }
     return res;
@@ -1222,6 +1225,26 @@ app.registerExtension({
         fetchPreview(this);      // 首帧就去问后端，别显示空白
         this.setDirtyCanvas(true, true);
       }, 0);
+      return r;
+    };
+
+    // LiteGraph 加载工作流时：先 createNode 跑 onNodeCreated（此刻 properties 还是空的），
+    // 之后才 node.configure() 把 properties / size 应用回来。
+    // 少了这一段，天球会停在默认状态；而用户随便点一下按钮，syncProps 就会把
+    // 默认值写回 properties —— 存好的机位就真的没了（不只是显示不对）。
+    const onConfigure = nodeType.prototype.onConfigure;
+    nodeType.prototype.onConfigure = function () {
+      const r = onConfigure?.apply(this, arguments);
+      attach(this);
+      // 俯角直接落位，别从默认 30° 滑过去
+      if (this.rig.fixed) {
+        this._pitch = rad(FIX_PITCH);
+      } else {
+        this._hemi = this.rig.el < -HEMI_DEAD ? -1 : 1;
+        this._pitch = rad(FOLLOW_PITCH) * this._hemi;
+      }
+      this.setDirtyCanvas(true, true);
+      fetchPreview(this);
       return r;
     };
   },

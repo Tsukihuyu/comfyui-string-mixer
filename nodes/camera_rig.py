@@ -209,6 +209,22 @@ def _distance_key(dist):
 
 
 # ------------------------------------------------------------------ 算法
+_WM_NORMAL = {
+    CAMERA_RIG_WM_BSK: "bsk", "bsk": "bsk",
+    CAMERA_RIG_WM_CUSTOM: "custom", "custom": "custom",
+    CAMERA_RIG_WM_RAW: "raw", "raw": "raw",
+}
+
+
+def _norm_weight_mode(value):
+    """把中文档名 / 英文键统一成 bsk|custom|raw；认不出来就返回空串。
+
+    单一真源是 _cfg.weight.mode；weight_mode 输入只是给 API 直接调用留的口子。
+    """
+    s = str(value or "").strip()
+    return _WM_NORMAL.get(s) or _WM_NORMAL.get(s.lower(), "")
+
+
 def camera_rig_build(cfg, azimuth=0.0, elevation=0.0, distance=0.0,
                      lens="normal", dof="neutral", tilt=False,
                      weighted=True, weight_mode=None):
@@ -220,7 +236,9 @@ def camera_rig_build(cfg, azimuth=0.0, elevation=0.0, distance=0.0,
     这样裸词模式才能做「只留主导档」这种事。
     """
     tags = cfg["tags"]
-    mode = weight_mode or cfg.get("weight", {}).get("mode", "bsk")
+    mode = (_norm_weight_mode(weight_mode)
+            or _norm_weight_mode(cfg.get("weight", {}).get("mode"))
+            or "bsk")
     if not weighted:
         mode = "raw"
 
@@ -468,7 +486,7 @@ if PromptServer is not None:
             dof=q.get("dof", "neutral"),
             tilt=flag("tilt", False),
             weighted=flag("weighted", True),
-            weight_mode=q.get("weight_mode", CAMERA_RIG_WM_BSK),
+            weight_mode=q.get("weight_mode", ""),
         )
         return web.json_response({
             "text": text,
