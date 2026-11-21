@@ -750,6 +750,41 @@ _r = gs("", source="上游词", adopt="1")
 check("adopt=1 且框空 -> 走框空那条路", _r["result"], ("上游词",))
 check("adopt=1 且框空 -> 不算换词（本来就是空的）", _r["ui"]["tgs_adopted"], [0])
 
+# ============================================================ CameraRig（天球相机）
+print("\n--- CameraRig 天球相机 ---")
+rig = importlib.import_module("string_mixer.nodes.camera_rig")
+
+
+def rig_cfg(mode="bsk", az_cap=10.0):
+    cfg = json.loads(json.dumps(rig.CAMERA_RIG_DEFAULTS))
+    cfg["weight"]["mode"] = mode
+    cfg["weight"]["caps"]["azimuth"] = az_cap
+    return cfg
+
+
+def rig_run(cfg, **kw):
+    text, _info = rig.camera_rig_build(cfg, **kw)
+    return text.split(", ")[0]   # 只看方位那一段，其余轴有各自的测试
+
+
+# 档名归一化：中文档名 / 英文键都得落到 bsk|custom|raw，认不出来回空串。
+check("档名归一化：三个中文档名",
+      [rig._norm_weight_mode(m) for m in rig.CAMERA_RIG_WEIGHT_MODES], ["bsk", "custom", "raw"])
+check("档名归一化：英文键大小写无关", rig._norm_weight_mode("CUSTOM"), "custom")
+check("档名归一化：认不出来 -> 空串（回落 _cfg）", rig._norm_weight_mode("???"), "")
+
+# 权重模式的唯一真源是 _cfg.weight.mode；weight_mode 输入不能把它压掉。
+check("面板选 bsk 默认 -> 忽略自定义上限（10）",
+      rig_run(rig_cfg("custom", 7.0), azimuth=0.0, weight_mode="bsk 默认"), "(from front:10.00)")
+check("面板选自定义上限 7 -> 用 7",
+      rig_run(rig_cfg("custom", 7.0), azimuth=0.0, weight_mode="自定义上限"), "(from front:7.00)")
+check("weight_mode 不传 -> 全由 _cfg 决定",
+      rig_run(rig_cfg("custom", 7.0), azimuth=0.0), "(from front:7.00)")
+check("面板选裸词 -> 不出权重（末尾逗号是设计如此）",
+      rig_run(rig_cfg("raw"), azimuth=0.0, weight_mode="关闭权重 (裸词)"), "from front,")
+check("weighted 关 -> 裸词盖过一切",
+      rig_run(rig_cfg("custom", 7.0), azimuth=0.0, weight_mode="自定义上限", weighted=False), "from front,")
+
 print()
 if failures:
     print(f"共 {len(failures)} 项失败：{failures}")

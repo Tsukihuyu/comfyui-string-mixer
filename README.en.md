@@ -22,6 +22,12 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 
 ## Changelog
 
+### 1.4.1 — CameraRig now remembers its pose
+
+- **Fixed: a loaded workflow dropped the camera back to defaults.** The saved pose sat in `properties`, but LiteGraph creates the node first and applies `properties` afterwards, while the node only read them once at creation. Worse, a single click on any button then wrote those defaults back, so the saved pose was genuinely lost. State is now re-read in `onConfigure`, and survives refresh, reopen and restart.
+- **Fixed: the panel's weight mode was overridden by a constant injected at queue time.** Choosing "bare words" still emitted weights, and "bsk default" still used the custom caps. `_cfg.weight.mode` is now the single source of truth, with the backend normalising both Chinese labels and English keys.
+- **Fixed: two CameraRig nodes cancelled each other's save debounce.** The timer now lives on each node.
+
 ### 1.4.0 — the camera moved onto a celestial sphere, and every tag is editable
 
 - **New node `CameraRig`**: the camera travels across a sphere while a grey-white dot marks the subject at the centre. Drag sideways for azimuth, vertically for elevation, scroll (or the rail on the right) for shot size — all three axes are continuous, not stepped.
