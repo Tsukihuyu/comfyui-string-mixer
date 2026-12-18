@@ -108,14 +108,16 @@ TextGateSplit -> 闸门炸词 ⛩（闸门 + 按标点炸开成可开关片段�
     ✕ 清空只清没锁的部分，账本里保留锁定键（否则上游会把锁词再蓄一遍）；只剩锁词时闸门仍算开着。
     蓄水时锁定词当"已经有了"，上游再送一遍也不会蓄第二份。
 
-CameraMixer -> Camera Mixer（可视化相机，输出相机提示词）：
-  * 一个节点管全部：方位 / 俯仰 / 距离 / 焦距 / 光圈 / 倾斜，没有副节点。
-  * 交互：节点画布上画一张俯视盘（方位+距离）和一张侧视剖面（俯仰），拖点即改。
-  * 权重按 Anima 定标：满强度只到 1.4（Qwen 文本编码器超过这个数会崩）；
-    不需要权重就切「关闭权重」，只出裸词。
-  * 各档文案与开关存在 _cfg 这个隐藏 JSON 控件里，节点面板里改。
-  * 前端不实现算法：画图与预览文本都来自 /camera_mixer/preview 的返回值，
-    跟节点的 build() 是同一个 camera_build()，界面显示不会和真输出漂移。
+CameraRig -> Camera Rig（天球相机，输出相机提示词）：
+  * 相机在一颗天球表面连续运动：左右拖改方位、上下拖改俯仰，滚轮 / 右侧滑轨改景别。
+  * 档位化：镜头（鱼眼/广角/标准/长焦/关）、景深（浅/轻/标准/深/关）都是按钮；
+    倾斜是开关；没有焦距 mm / 光圈 f 这类数字输入。
+  * 权重照 bsk：方位总预算 10、高度 |el|×11、距离/景深/倾斜恒 1.0；可切自定义上限。
+  * 方位 ±5° 死区：正前/正后/正左/正右内只出那一个方向、权重吃满。
+  * 文案与权重上限存在 properties.camera_rig_cfg（JSON，面板里改）；
+    三轴与档位存在 properties.camera_rig_vals，排队时由前端注入 inputs。
+  * 前端不实现算法：预览文本来自 /camera_rig/preview 的返回值，跟节点的 build()
+    是同一个 camera_rig_build()，界面显示不会和真输出漂移。
 """
 
 # ---------------------------------------------------------------------------
@@ -146,14 +148,12 @@ WEB_DIRECTORY = "./web_extensions"
 # 兼容导出：拆模块之前所有名字都在根 __init__.py 上，脚本和单测按名字取；
 # 这里继续透出一份，别让外部脚本集体失效。
 # ---------------------------------------------------------------------------
-from .nodes.camera import (  # noqa: E402,F401
-    CAMERA_F_STOP_CHOICES,
-    CAMERA_LENSES,
-    CAMERA_WEIGHT_MODES,
-    CameraMixer,
-    camera_build,
-    camera_cfg,
-    camera_focal,
+from .nodes.camera_rig import (  # noqa: E402,F401
+    CAMERA_RIG_DEFAULTS,
+    CAMERA_RIG_WEIGHT_MODES,
+    CameraRig,
+    camera_rig_build,
+    camera_rig_cfg,
 )
 from .nodes.files import (  # noqa: E402,F401
     NO_FILE,

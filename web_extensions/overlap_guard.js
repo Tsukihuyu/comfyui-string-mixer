@@ -13,7 +13,6 @@ const TYPES = new Set([
   "StringMixer7",
   "PromptSanitizer",
   "PromptToggle",
-  "CameraMixer",
   "TextSnapshot",
   "TextGateSplit",
 ]);

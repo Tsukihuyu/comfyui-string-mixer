@@ -4,7 +4,7 @@ import { api } from "../../scripts/api.js";
 /* ============================================================================
    Camera Rig —— 天球式相机节点（ComfyUI 正式版）
 
-   与旧 CameraMixer 并存。状态存 node.rig（运行时）+ properties（持久化），
+   状态存 node.rig（运行时）+ properties（持久化），
    排队时通过 graphToPrompt 注入 inputs；预览文本走 /camera_rig/preview，
    所以界面上那行和真正输出那行来自同一个算法。
    ========================================================================== */
@@ -33,7 +33,7 @@ const cross = (a, b) => [
   a[0] * b[1] - a[1] * b[0],
 ];
 
-/* ------------------------------------------------------- 词表（照 camera.py / v5） */
+/* ------------------------------------------------------- 词表（照 camera_rig.py / v5） */
 const ELEV = [
   { key: "bird", name: "鸟瞰", tag: "directly above, aerial view" },
   { key: "high", name: "俯视", tag: "high angle, from above" },

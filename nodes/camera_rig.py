@@ -1,6 +1,4 @@
-"""Camera Rig —— 天球式相机节点（新）
-
-与 `camera.py` 的 CameraMixer 并存，互不影响。区别：
+"""Camera Rig —— 天球式相机节点
 
   * 参数以天球为准：方位 / 高度 / 距离三轴连续 `-1…1`，其余全是离散档位
   * 镜头、景深都是**档位**，不再走焦距 mm / 光圈 f 值
@@ -432,7 +430,7 @@ class CameraRig:
     FUNCTION = "build"
     CATEGORY = "String-Mixer"
     DESCRIPTION = ("天球相机：拖天球定方位/高度/距离，按钮选镜头/景深/倾斜，"
-                   "输出 bsk 尺度的相机提示词。取代旧的 CameraMixer。")
+                   "输出 bsk 尺度的相机提示词。")
 
     def build(self, pos_azimuth=0.0, pos_elevation=0.0, pos_distance=0.0,
               lens="normal", dof="neutral", tilt=False, weighted=True,

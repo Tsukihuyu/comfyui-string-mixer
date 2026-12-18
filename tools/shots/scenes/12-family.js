@@ -5,7 +5,7 @@ const types = [
   "TextSnapshot",
   "TextGateSplit",
   "PromptToggle",
-  "CameraMixer",
+  "CameraRig",
   "StringMixer",
   "StringMixer5",
   "StringMixer7",

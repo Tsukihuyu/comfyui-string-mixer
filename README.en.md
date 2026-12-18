@@ -22,6 +22,13 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 
 ## Changelog
 
+### 2.0.0 — the old camera node is gone; only the sphere remains
+
+- **Removed the old `CameraMixer` node** (`nodes/camera.py` and its frontend). It had been marked deprecated since 1.4.0; `CameraRig` now owns the display name "🎥 相机镜头 / Camera Rig".
+- **Existing workflows**: a workflow that still contains `CameraMixer` will show that node as missing — delete it and drop in a `CameraRig` to re-place the camera. Every other node is unaffected.
+- **Fixed: scrolling for shot size did not refresh the prompt preview.** The wheel handler only changed the distance and never took the save / backend-preview path; only clicking the rail did. Both now take the same exit, and `properties` is written too (a wheel-only shot size used to be lost when the workflow was saved).
+- **Feel and details**: wheel steps are normalised by `deltaY` magnitude (trackpads and high-precision wheels no longer slam into the clamp); preview debounce 180 → 80 ms with per-node timers; the readout line is computed locally every frame (same labels and formula as the backend, keeping the fixed/follow suffix).
+
 ### 1.4.1 — CameraRig now remembers its pose
 
 - **Fixed: a loaded workflow dropped the camera back to defaults.** The saved pose sat in `properties`, but LiteGraph creates the node first and applies `properties` afterwards, while the node only read them once at creation. Worse, a single click on any button then wrote those defaults back, so the saved pose was genuinely lost. State is now re-read in `onConfigure`, and survives refresh, reopen and restart.
@@ -284,24 +291,22 @@ It suits managing common prompt templates, character descriptions and style pres
 
 Shot language is full of English you have to memorise: `from above`, `high angle`, `cowboy shot`, `85mm`. Hand-writing it is both hard to remember and hard to judge before you see the result.
 
-Camera Rig puts the usual camera parameters into one visual panel:
+This node puts the camera on a sphere:
 
-- **Placement**: drag on the diagram to set the viewing direction.
-- **Height**: pick pitch and shooting height.
-- **Shot size**: close-up, medium shot, wide shot and the rest.
-- **Perspective and focal length**: set perspective and lens.
-- **Tilt**: adjust the roll of the frame.
-- **Weight mode**: weighted shot description, or bare tags.
+- **Celestial sphere**: the camera travels across the surface while the grey-white dot at the centre is the subject. Drag sideways for azimuth, vertically for elevation — all three axes are continuous, not stepped.
+- **Rail**: the vertical bar on the right sets shot size (extreme close-up ↔ wide shot). The wheel does the same on desktop; touchscreens use the rail.
+- **Lens / depth of field**: two rows of buttons. No focal mm or f-stop — image models can't read `85mm` or `f/1.4`, they understand `wide angle` and `shallow depth of field`.
+- **Weights**: bsk scale by default (azimuth budget 10, elevation `|el|×11`, distance / dof / tilt fixed at 1.0); switch to "custom caps" to set all five independently.
+- **Tags**: the 设置 button opens a nine-section panel. Every tag's text can be edited and switched off individually, effective immediately.
+- **Deadzone**: within ±5° of front / back / left / right only that direction is emitted at full weight; outside it, weights split by angle.
+- **View**: fixed 30° pitch by default; switch to "follow" and the view looks down from above in the northern hemisphere, flipping below the equator.
 
-The node previews the exact text it will emit when the queue runs it.
-
-It suits people who do not know English shot terms by heart, and anyone who wants precise, visible control over composition inside a workflow.
-
-**Why it helps**: what you see is what you get — you pick "from the right, slightly high, medium shot", the node emits the weighted shot words; the weight mode can be a safe cap or bare words.
+The live preview line is exactly what the queue will output — same algorithm on both sides.
 
 ```
-azimuth = right, height = slightly high, shot size = medium, focal 50mm
-output: (from front:1.05), (from right:1.35), (high angle:1.14), (from above:1.14), (cowboy shot:1.40)
+azimuth = right-front, elevation = high, distance = cowboy, dof = shallow
+output: (from front:5.47), (from right:4.53), (high angle:4.95), (from above:4.95),
+      (cowboy shot:1.00), (shallow depth of field:1.00), (bokeh:1.00),
 ```
 
 ---
