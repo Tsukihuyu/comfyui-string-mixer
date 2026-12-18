@@ -156,9 +156,13 @@ const splitTags = (t) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-const azName = (a) => {
-  const d = (((a * 180) % 360) + 360) % 360;
-  return ["正前", "右前", "右侧", "右后", "正后", "左后", "左侧", "左前"][Math.round(d / 45) % 8];
+// 读数标签与后端 camera_rig.py 的 CAMERA_RIG_AZ_LABELS 一致：
+// 死区内取确定档，死区外取配比最大的方向（算法同 _azimuth_ratios）
+const AZ_LABELS = { front: "正前", right: "正右", back: "正后", left: "正左" };
+const azDirKey = (az) => {
+  const a = azSnapped(az) * Math.PI;
+  const r = { front: Math.cos(a), right: Math.sin(a), back: -Math.cos(a), left: -Math.sin(a) };
+  return ["front", "back", "right", "left"].reduce((best, k) => (r[k] > r[best] ? k : best), "front");
 };
 
 /* ------------------------------------------------------- prompt */
@@ -593,12 +597,13 @@ function paint(node, ctx) {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = "rgba(160,165,195,.95)";
+    // 读数一律本地现算：后端返回的 readout 要等一次往返，滚轮/拖动时读数会停在上一次
     const localReadout =
-      `${azName(az)} ${Math.round(wrap01(az) * 180)}°　` +
-      `${ELEV.find((x) => x.key === elevKey(el)).name}　` +
+      `${AZ_LABELS[azDirKey(az)]} ${Math.round(Math.abs(az) * 180)}° · ` +
+      `${ELEV.find((x) => x.key === elevKey(el)).name} · ` +
       `${DIST.find((x) => x.key === distKey(d)).name}` +
-      `${node.rig.fixed ? "　·　固定" : "　·　跟随"}`;
-    ctx.fillText(node._readout || localReadout, W / 2, H - READ_Y);
+      `${node.rig.fixed ? " · 固定" : " · 跟随"}`;
+    ctx.fillText(localReadout, W / 2, H - READ_Y);
     ctx.restore();
   }
 
@@ -695,7 +700,6 @@ function readVals(node) {
   return r;
 }
 
-let syncTimer = 0;
 function syncProps(node) {
   // 拖拽时不每帧写；松手/点击后统一落盘一次。
   // 计时器挂在节点上：两张相机图同时拖时，模块级的单定时器会互相取消。
@@ -860,9 +864,16 @@ function bindWheel() {
         if (n.type !== NODE_TYPE || !n.rig) continue;
         if (p[0] < n.pos[0] || p[0] > n.pos[0] + n.size[0]) continue;
         if (p[1] < n.pos[1] || p[1] > n.pos[1] + n.size[1]) continue;
+        // 传统滚轮一格约 100px；触控板/高精度滚轮会拆成很多小事件，
+        // 按幅度归一化并留下限，否则一划就撞到 ±1 边界。
+        const unit = e.deltaMode === 1 ? 100 : e.deltaMode === 2 ? 800 : 1;
+        const dy = e.deltaY * unit;
+        if (!dy) continue;
         e.preventDefault();
         e.stopPropagation();
-        n.rig.d = clamp(n.rig.d - Math.sign(e.deltaY) * 0.07, -1, 1);
+        const step = clamp(Math.abs(dy) / 100, 0.25, 1) * 0.07;
+        n.rig.d = clamp(n.rig.d - Math.sign(dy) * step, -1, 1);
+        syncProps(n);      // 与滑轨同一条路：落盘 + 让后端重算预览
         n.setDirtyCanvas(true, true);
         return;
       }
@@ -886,11 +897,12 @@ function writeCfg(node, cfgObj) {
   app.graph?.change?.();
 }
 
-// 后端算的预览（吃 _cfg），本地那份只是拖动时的即时反馈
-let backendTimer = 0;
+// 后端算的预览（吃 _cfg），本地那份只是拖动时的即时反馈。
+// 计时器挂节点上：两张相机图同时动时，模块级单定时器会互相取消。
+const PREVIEW_DEBOUNCE = 80;
 function scheduleBackend(node) {
-  clearTimeout(backendTimer);
-  backendTimer = setTimeout(() => fetchPreview(node), 180);
+  clearTimeout(node._backendTimer);
+  node._backendTimer = setTimeout(() => fetchPreview(node), PREVIEW_DEBOUNCE);
 }
 
 async function fetchPreview(node) {
@@ -909,7 +921,6 @@ async function fetchPreview(node) {
     const res = await api.fetchApi(`/camera_rig/preview?${q.toString()}`);
     const data = await res.json();
     node._promptText = data.text || "";
-    if (data.info?.readout) node._readout = data.info.readout;
     node.setDirtyCanvas(true, true);
   } catch (e) {
     /* 后端没起来就用本地算的，不打断操作 */
