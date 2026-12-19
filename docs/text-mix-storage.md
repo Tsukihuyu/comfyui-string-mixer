@@ -54,6 +54,7 @@ prompt-workshop/
   （llama.cpp 上的 Qwen3.8 模板只认 low/medium/xhigh，high 会 500；Qwen4/Strata 四档都认。）
 - `prompts` 只有**自定义品类**（按 slug）才有。默认模板在 `panel/app.js` 的 `DEF_PROMPTS`：`outfit` / `background` / `pose` 各一套；
   其它新建品类用通用模板（品类名填进「…」里）。`{{input}}` = 条目 positive；没写占位符时后端把原文接在末尾。
+  转 TAGS → 英文 tag 列表；转自然语言 → **英文自然语言句子**（默认提示词要求英文输出）。
 - `editor.system` / `editor.language`：LLM提示词编辑器（三段格式：`【中文版】/【英文版】/【修改说明】`）与回写语言 `en`/`zh`。
 - **思维链过滤**（后端做）：只用 `choices[0].message.content`，不用 `reasoning_content`；content 里的 `<think>…</think>`（含未闭合 / 多余 `</think>`）一律剥掉。
 - **输出清洗**：剥 ``` 围栏行、去「TAGS:/输出:/结果:」前缀；tags 只留第一行、去编号/引号；`max_tokens` 默认 8192，空内容 ×2 重试一次；`high` 遇 5xx 模板报错自动降 `medium` 重试。
@@ -68,7 +69,7 @@ prompt-workshop/
       "id": "it_qq1z2x",
       "name": "奶油白水手服 + 格纹短裙",
       "tags": "cream white serafuku, sailor collar, brown plaid pleated skirt",
-      "natural": "她穿着奶油白的水手服上衣，搭配棕色格纹百褶短裙。",
+      "natural": "She wears a cream-white serafuku with a sailor collar, paired with a brown plaid pleated skirt.",
       "positive": "masterpiece, very aesthetic, …（原始提示词）",
       "image": "images/it_qq1z2x.webp",
       "fav": false,

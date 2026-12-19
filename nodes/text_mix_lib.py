@@ -292,9 +292,11 @@ def _file_response(path: str):
     with open(path, "rb") as f:
         body = f.read()
     ct = _content_type(path)
+    # no-store：面板 HTML/JS/CSS 改完刷新即生效，不吃浏览器缓存
+    hdrs = {"Cache-Control": "no-store"}
     if ct.startswith("text/") or ct == "application/json":
-        return web.Response(body=body, content_type=ct, charset="utf-8")
-    return web.Response(body=body, content_type=ct)
+        return web.Response(body=body, content_type=ct, charset="utf-8", headers=hdrs)
+    return web.Response(body=body, content_type=ct, headers=hdrs)
 
 
 # --------------------------------------------------------------------------- LLM 代理（从原型 serve.py 搬来）
