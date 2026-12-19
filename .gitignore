@@ -11,3 +11,6 @@ tools/shots/.profile-verify/
 
 # 打包产物（部署用 zip）
 dist/
+
+# 面板截图用的临时浏览器 profile
+tools/shots/.profile-panel/

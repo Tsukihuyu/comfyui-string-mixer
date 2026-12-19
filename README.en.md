@@ -14,6 +14,8 @@ The project also includes prompt cleaning, file-based prompts, a visual camera r
 
 All of it does four things: **split, join, hold back, clean up**.
 
+Since 3.0, Text Mix also grew a picker panel: 42k artists, 8k characters, build-your-own category libraries (clothing / pose / background…), plus LLM profiles and a conversational prompt editor — **from writing it yourself, to picking it, to saying one sentence and letting it rewrite**.
+
 It is a small toolkit that grew out of real use. I hope it makes your ComfyUI workflows a little smoother.
 
 中文：[README.md](README.md)
@@ -21,6 +23,15 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 ---
 
 ## Changelog
+
+### 3.0.0 — Text Mix grows a picker panel on every box
+
+- **New Text Mix 3 / 5 / 7 shell**: two buttons under each box — `打开面板` and `本框启用：开|关` (green / red); a custom separator row; `input_string` is now a pure port (unconnected = empty); old workflows migrate automatically.
+- **Picker panel (new)**: 打开面板 opens a full-screen panel (iframe) — real libraries of 42,197 artists / 8,000 characters (search · sort · filter · favourites · paging); selecting a card does `插入到光标后 / 复制 / 替换` and writes back into that box live.
+- **Custom category libraries (new)**: `服装` / `背景与环境` / `姿势` pre-seeded, `＋` creates your own; entries carry name / TAGS / natural language / raw positive prompt; uploaded previews are converted to webp; PNG-embedded positive prompts can be read back.
+- **配置LLM (new)**: multiple profiles + reasoning effort (off/low/medium/high/xhigh) + max_tokens 8192; connectivity test (/models + a real 1-token chat); per-category conversion prompts with one-click LLM extraction (undoable).
+- **LLM prompt editor (new)**: always the last tab. State a new requirement in plain words; the LLM rewrites this box's prompt under minimal / reasonable / faithful rules, answers in 中文版 / 英文版 / 修改说明, and writes the chosen language back as a whole; 20 exchanges kept per box.
+- **Data lives in `ComfyUI/user/prompt-workshop/`** (plain JSON, see docs/text-mix-storage.md); LLM calls go through the local backend with chain-of-thought stripping, output cleaning and retries.
 
 ### 2.0.0 — the old camera node is gone; only the sphere remains
 
@@ -89,7 +100,7 @@ git clone <this repository> comfyui-string-mixer
 | ⛩ **Text Gate** | Upstream text: let it through, replace it with yours, or accumulate it | "I want to change a couple of words upstream gave me" |
 | ⛩ **Text Gate Toggle** | Gate + per-chip switches (follows upstream until you touch it) | "Use part of what upstream gave me" |
 | 💥 **Prompt Toggle** | Split one sentence into chips; toggle, weight, reorder | "Is this word even doing anything?" |
-| 🧵 **Text Mix 3 / 5 / 7** | External input + N boxes, merged | "Keep quality, subject, outfit apart" |
+| 🧵 **Text Mix 3 / 5 / 7** | External input + N boxes, merged — each with a picker panel | "Keep quality, subject, outfit apart — or pick / LLM-edit in the panel" |
 | 🧼 **Prompt Cleaner** | Strip stray brackets, duplicates, extra spaces | "A dirty prompt pasted from somewhere" |
 | 📄 **Prompt File** | Read a .txt from a folder | "I want prompts managed as files" |
 | 🎥 **Camera Rig** | Visual camera placement → shot language | "I can't remember *from above* and friends" |
@@ -208,26 +219,37 @@ output: masterpiece, 1girl, blue hair, kimono, smile, cinematic light
 
 ![Text Mix 3](docs/images/04-mix-3.png)
 
-**Break a prompt into independent modules and combine them as needed.**
+**Break a prompt into boxes that each mind their own business — and give every box a picker panel.**
 
-A complete prompt usually carries quality words, subject, outfit, environment and lighting. Keeping all of that in one text box makes both editing and reuse awkward.
+A complete prompt carries quality words, subject, outfit, environment and lighting; keep it all in one box and every edit means hunting through the whole thing. Text Mix 3 / 5 / 7 splits it into 3, 5 or 7 independent boxes:
 
-Text Mix gives you 3, 5 or 7 separate text boxes, managed independently and joined in a fixed order into one prompt.
+- **Edit separately, switch separately**: each box has a `本框启用：开|关` toggle (green / red) — off means the box is skipped in the merge, its text stays editable.
+- **Upstream input is a pure port** (`input_string`; unconnected = empty). Merge order is fixed: external input → box 1 → …
+- **Custom separator** on the bottom row (literal `\n` / `\t` decode to newline / tab).
+- Old workflows' `widgets_values` are migrated automatically; output is unchanged.
 
-- **Edit separately**: each box is written and edited on its own.
-- **Switch separately**: turn a module off without touching the rest.
-- **External input**: receive upstream text and put it at the front of the result.
-- **Custom separator**: space, comma, or whatever you prefer.
-- **Three sizes**: pick 3, 5 or 7 boxes depending on the workflow.
+**The big change in this release: the 打开面板 button on every box** — a full-screen panel opens, and whatever you pick is written straight back into that box:
 
-It suits modular, reusable prompt sets shared across workflows and generation tasks.
+![Artist panel](docs/images/15-text-mix-panel.png)
 
-**Why it helps**: changing an outfit means editing one box; trying different lighting means editing another and toggling it. **The same skeleton is reusable across workflows**, because every box says plainly what it holds.
+- **Two real libraries — artists and characters**: 42,197 artists (Anima Style Gallery index) + 8,000 characters (AnimaDex / official tags). Instant search, sort by post count, character filters by gender / hair colour / hair length / eye colour / series; sample images, ★ favourites, 40 per page. Selecting a card fills the right-hand detail — `插入到光标后 / 复制 / 替换` — and writes back into this box live.
+- **Custom category libraries**: `服装 / 背景与环境 / 姿势` come pre-seeded, `＋` creates your own (props, styles… anything). Each entry has name / TAGS / natural language / raw positive prompt fields: upload a preview image (auto-converted to webp), 「尝试读取图片提示词」 pulls the positive prompt embedded in a PNG, TAGS become tickable chips.
+- **One-click LLM extraction**: `使用LLM从提示词提取为 TAGS / 自然语言` — every category has its own conversion prompt (clothing / background / pose defaults, editable, resettable); TAGS come out as one clean line, natural language as English sentences; every result has an Undo.
+
+![LLM configuration](docs/images/16-text-mix-panel-llm.png)
+
+- **配置LLM**: multiple profiles (API URL / model name / API key / reasoning effort off·low·medium·high·xhigh / max_tokens); the connectivity test checks `/models` and then sends a real 1-token chat (key, model and effort verified together) with a grey/yellow/green/red lamp. Thinking models' chain-of-thought is stripped automatically; output is cleaned (code fences, `TAGS:` prefixes) and retried when empty.
+- **LLM prompt editor** (always the last tab): skip the templates and just say it — “把姿势改成坐在椅子上，其他不变”. The LLM rewrites this box's prompt under three rules (minimal / reasonable / faithful), answers in 中文版 / 英文版 / 修改说明 sections, and writes the language you chose back into the node box as a whole (undoable); 20 exchanges of history are kept per box.
+- **Your data stays on your machine**: `ComfyUI/user/prompt-workshop/` (plain JSON, see [docs/text-mix-storage.md](docs/text-mix-storage.md)); LLM calls are made by the local backend, never via a third party.
+
+![LLM prompt editor](docs/images/17-text-mix-editor.png)
+
+**Why it helps**: changing an outfit edits one box; trying other lighting toggles another; when you're stuck, hit 打开面板 and let the artist library / custom library / LLM write it for you — **the same skeleton is reusable across workflows**.
 
 ```
 external: (empty)
 box 1: masterpiece, best quality
-box 2: 1girl, blue hair        ← off
+box 2: 1girl, blue hair        ← off (red)
 box 3: cherry blossoms, soft light
 separator: ", "
 output: masterpiece, best quality, cherry blossoms, soft light
@@ -287,26 +309,25 @@ It suits managing common prompt templates, character descriptions and style pres
 
 ![Camera Rig](docs/images/09-camera.png)
 
-**Control camera parameters visually and get the matching English shot description.**
+**Put the camera on a celestial sphere — drag it and get real English shot language.**
 
-Shot language is full of English you have to memorise: `from above`, `high angle`, `cowboy shot`, `85mm`. Hand-writing it is both hard to remember and hard to judge before you see the result.
+`from above`, `high angle`, `cowboy shot`… shot vocabulary is long, hard to remember and even harder to picture in combination. This node turns camera placement into a sphere you can spin:
 
-This node puts the camera on a sphere:
+- **Celestial sphere**: the camera travels its surface while the grey-white dot at the centre is your subject. Drag sideways for azimuth, vertically for elevation — continuous, not stepped — with 前 / 后 / 左 / 右 / 北 / 南 visible on the sphere.
+- **Rail / wheel**: the vertical bar on the right sets shot size (close-up ↔ wide); the mouse wheel does the same.
+- **Lens / depth-of-field buttons**: fisheye / wide / normal / tele, shallow / light / normal / deep. No `85mm` or `f/1.4` — models only understand `wide angle` and `shallow depth of field`.
+- **Weights follow bsk**: azimuth budget 10, elevation |el|×11, distance / dof / tilt fixed at 1.0; switch to “custom caps” to set all five yourself.
+- **Every tag is editable**: 设置 opens nine collapsible groups — change any tag's text, switch it off individually, effective immediately.
+- **Dead zone**: within ±5° of front / back / left / right only that direction is emitted at full weight; outside, weights split by angle.
+- **Two view modes**: fixed 30° pitch, or “follow” — looks down from above in the northern hemisphere and flips below the equator.
+- The state is saved with the workflow; reload, reopen, restart — it's all still there.
 
-- **Celestial sphere**: the camera travels across the surface while the grey-white dot at the centre is the subject. Drag sideways for azimuth, vertically for elevation — all three axes are continuous, not stepped.
-- **Rail**: the vertical bar on the right sets shot size (extreme close-up ↔ wide shot). The wheel does the same on desktop; touchscreens use the rail.
-- **Lens / depth of field**: two rows of buttons. No focal mm or f-stop — image models can't read `85mm` or `f/1.4`, they understand `wide angle` and `shallow depth of field`.
-- **Weights**: bsk scale by default (azimuth budget 10, elevation `|el|×11`, distance / dof / tilt fixed at 1.0); switch to "custom caps" to set all five independently.
-- **Tags**: the 设置 button opens a nine-section panel. Every tag's text can be edited and switched off individually, effective immediately.
-- **Deadzone**: within ±5° of front / back / left / right only that direction is emitted at full weight; outside it, weights split by angle.
-- **View**: fixed 30° pitch by default; switch to "follow" and the view looks down from above in the northern hemisphere, flipping below the equator.
-
-The live preview line is exactly what the queue will output — same algorithm on both sides.
+The live preview line is exactly what the queue will output (same algorithm on both sides):
 
 ```
-azimuth = right-front, elevation = high, distance = cowboy, dof = shallow
-output: (from front:5.47), (from right:4.53), (high angle:4.95), (from above:4.95),
-      (cowboy shot:1.00), (shallow depth of field:1.00), (bokeh:1.00),
+azimuth = right-front · high angle · cowboy shot · shallow dof
+(from front:5.47), (from right:4.53), (high angle:4.95), (from above:4.95),
+(cowboy shot:1.00), (shallow depth of field:1.00), (bokeh:1.00)
 ```
 
 ---

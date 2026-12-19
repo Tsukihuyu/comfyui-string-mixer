@@ -186,7 +186,7 @@ function toast(msg, action = null) {
 }
 
 // ------------------------------------------------------------------ 页内对话框
-// window.prompt / confirm 在 Electron 内嵌网页（Hermes 预览窗、右栏浏览器）里会被忽略
+// window.prompt / confirm 在 Electron 内嵌网页（桌面客户端的预览窗 / 内嵌浏览器）里会被忽略
 // （prompt() 返回 undefined、confirm() 恒 false），所以自己画一个，别依赖原生弹窗。
 function openDlg({ title, message = "", value = null, placeholder = "", okLabel = "确定", cancelLabel = "取消", danger = false }) {
   return new Promise((resolve) => {

@@ -14,10 +14,10 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 const OUT = process.env.SHOT_OUT || path.join(ROOT, ".verify");
 const APP = process.env.COMFY_URL || "http://127.0.0.1:8199";
-const USER_DIR = process.env.TEXT_MIX_USER_DIR || "D:/Hermes/env/comfyui/user/prompt-workshop";
 const PORT = Number(process.env.CDP_PORT || 9431);
+// 可选：user/prompt-workshop 目录（设了才做磁盘断言）
+const USER_DIR = process.env.TEXT_MIX_USER_DIR || "";
 
-// x1-proxy 的入站 token（自测用；不打印）
 function readEnvFile(p) {
   const out = {};
   try {
@@ -28,9 +28,17 @@ function readEnvFile(p) {
   } catch {}
   return out;
 }
-const X1_TOKEN = readEnvFile("D:/Hermes/infra/x1-proxy/x1_proxy.env").X1_INBOUND_TOKEN || "";
-const X1_URL = "http://127.0.0.1:8494/v1/";
-const X1_MODEL = "Swift-Qwen4-35B-A3B-Huihui-GSQ-RCO-IQ3_S";
+// 可选：LLM 自测端点（不给就跳过 LLM 三步）
+//   TEXT_MIX_TEST_URL / TEXT_MIX_TEST_MODEL / TEXT_MIX_TEST_KEY
+//   或 TEXT_MIX_TEST_ENV_FILE + TEXT_MIX_TEST_ENV_NAME（从 .env 读 key）
+const TEST_URL = process.env.TEXT_MIX_TEST_URL || "";
+const TEST_MODEL = process.env.TEXT_MIX_TEST_MODEL || "";
+const TEST_KEY =
+  process.env.TEXT_MIX_TEST_KEY ||
+  (process.env.TEXT_MIX_TEST_ENV_FILE
+    ? readEnvFile(process.env.TEXT_MIX_TEST_ENV_FILE)[process.env.TEXT_MIX_TEST_ENV_NAME || "API_KEY"] || ""
+    : "");
+const HAVE_LLM = !!(TEST_URL && TEST_KEY);
 
 function findEdge() {
   const root = "C:/Program Files (x86)/Microsoft/EdgeCore";
@@ -189,12 +197,14 @@ cd.querySelector("#c-save").click();
 await __wait(1200);
 return { cards: cd.querySelectorAll(".customcard").length, items: __feval("libs.find(l => l.id === 'outfit').items.length") };
 `);
-{
+if (USER_DIR) {
   const p = path.join(USER_DIR, "outfit", "items.json");
   let doc = null;
   try { doc = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
   report.steps["3_custom_disk"] = { exists: !!doc, items: doc?.items?.length ?? 0, name: doc?.items?.[0]?.name ?? null };
   console.log("✔ 3_custom_disk", JSON.stringify(report.steps["3_custom_disk"]));
+} else {
+  report.steps["3_custom_disk"] = "skipped（没设 TEXT_MIX_USER_DIR）";
 }
 await run("3_custom_delete", `
 const cd = __fd();
@@ -206,7 +216,7 @@ cd.querySelector(".dlgbox-ok").click();
 await __wait(1000);
 return { cards: cd.querySelectorAll(".customcard").length };
 `);
-{
+if (USER_DIR) {
   const p = path.join(USER_DIR, "outfit", "items.json");
   let doc = null;
   try { doc = JSON.parse(fs.readFileSync(p, "utf8")); } catch {}
@@ -215,16 +225,17 @@ return { cards: cd.querySelectorAll(".customcard").length };
 }
 
 // ---------------------------------------------------------------- 4. 配置LLM（x1-proxy / Qwen4）→ 自动存 settings.json → 连通测试
+if (HAVE_LLM) {
 await run("4_llm_fill", `
 __fclick('.side-btn[data-page="llm"]');
 await __wait(300);
-__fset("#llm-url", ${JSON.stringify(X1_URL)});
-__fset("#llm-model", ${JSON.stringify(X1_MODEL)});
-__fset("#llm-key", ${JSON.stringify(X1_TOKEN)});
+__fset("#llm-url", ${JSON.stringify(TEST_URL)});
+__fset("#llm-model", ${JSON.stringify(TEST_MODEL)});
+__fset("#llm-key", ${JSON.stringify(TEST_KEY)});
 await __wait(800);
 return { llmShown: !__fd().querySelector("#llm-page").hidden, dot: __fd().querySelector("#llm-dot").className };
 `);
-{
+if (USER_DIR) {
   let st = null;
   try { st = JSON.parse(fs.readFileSync(path.join(USER_DIR, "settings.json"), "utf8")); } catch {}
   const pr = st?.llm?.profiles?.[0] || {};
@@ -274,6 +285,9 @@ return {
 };
 `);
 await shot("panel-03-editor.png");
+} else {
+  report.steps["4-6_llm"] = "skipped（没设 TEXT_MIX_TEST_URL / KEY）";
+}
 
 // ---------------------------------------------------------------- 7. 关面板 → 隐藏；重开 → 还在；换第 2 格 → boxKey 切换
 await run("7_close_reopen_box2", `

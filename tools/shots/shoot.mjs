@@ -15,9 +15,18 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 const OUT = process.env.SHOT_OUT || path.join(ROOT, "docs", "images");
 const APP = process.env.COMFY_URL || "http://127.0.0.1:8199";
-const EDGE =
-  process.env.EDGE_PATH ||
-  "C:/Program Files (x86)/Microsoft/EdgeCore/156.0.4314.58/msedge.exe";
+function findEdge() {
+  const root = "C:/Program Files (x86)/Microsoft/EdgeCore";
+  try {
+    const vs = fs.readdirSync(root).filter((n) => /^\d+\./.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    for (let i = vs.length - 1; i >= 0; i--) {
+      const p = `${root}/${vs[i]}/msedge.exe`;
+      if (fs.existsSync(p)) return p;
+    }
+  } catch {}
+  return "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe";
+}
+const EDGE = process.env.EDGE_PATH || findEdge();
 const PORT = Number(process.env.CDP_PORT || 9411);
 const only = process.argv[2] || "";
 

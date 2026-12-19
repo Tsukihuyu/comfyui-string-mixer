@@ -1,12 +1,12 @@
 [project]
 name = "comfyui-string-mixer"
-version = "2.0.0"
-description = "Treat prompts as data: gate, split, toggle, merge, clean and shoot them. Ten nodes for ComfyUI, plus an optional LLM rulebook writer."
+version = "3.0.0"
+description = "这是一个综合全面强大的文本/提示词节点：文本混合 3/5/7 每格自带选词面板（42,197 位画师 / 8,000 位角色 / 自建服装·姿势·背景品类库，可接 LLM 对话改词），外加文本闸门、闸门炸词、提示词炸词、净化、文件、天球相机等十个节点。A comprehensive, powerful text/prompt toolkit for ComfyUI: gate, split, toggle, merge, clean, pick from a built-in prompt panel (42k artists / 8k characters / custom libraries), rewrite prompts with an LLM, and speak camera language."
 license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = []
 readme = "README.md"
-keywords = ["comfyui", "prompt", "string", "prompt-engineering", "wildcards", "camera", "layout"]
+keywords = ["comfyui", "prompt", "string", "prompt-engineering", "wildcards", "camera", "layout", "prompt-picker", "llm"]
 
 [project.urls]
 Repository = "https://github.com/Tsukihuyu/comfyui-string-mixer"
