@@ -24,6 +24,10 @@ English: [README.en.md](README.en.md)
 
 ## 版本更新
 
+### 3.0.1 — 把老版文本混合找回来了
+
+- **新增 `StringMixerClassic` / `StringMixerClassic5` / `StringMixerClassic7`**（显示名 `🧵 文本混合 3/5/7 Classic`）：老样子的纯控件版本——只有开关文本框 + 分隔符，没有面板，也去掉了外部输入。和新版（带面板的 `StringMixer` 3/5/7）同时存在，按需选。
+
 ### 3.0.0 — 文本混合变身：每格都有了「选词面板」
 
 - **文本混合 3 / 5 / 7 新外壳**：每格下面两个按钮——`打开面板`、`本框启用：开|关`（绿/红）；分隔符行自己填；`input_string` 改成纯端口（不接视为空）；旧工作流自动迁移。
@@ -228,6 +232,8 @@ git clone <本仓库地址> comfyui-string-mixer
 - **上游输入是纯端口** `input_string`（不接就视为空）；合并顺序固定：外部输入 → 第 1 格 → …
 - **分隔符**在最底下一行自己填（字面 `\n` / `\t` 会当换行 / Tab）。
 - 旧工作流的 `widgets_values` 自动迁移，输出不变。
+
+**Classic 版**：老样子的纯控件版本也还在——`文本混合 3/5/7 Classic`（`StringMixerClassic` / `StringMixerClassic5` / `StringMixerClassic7`）：只有开关文本框 + 分隔符，没有面板、也去掉了外部输入；和新版同时存在，喜欢哪套用哪套。
 
 **这一版最大的变化：每格的「打开面板」** —— 点一下弹出全屏面板，选好的词直接写回这一格：
 

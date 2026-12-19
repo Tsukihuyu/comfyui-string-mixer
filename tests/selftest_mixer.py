@@ -51,11 +51,13 @@ def run(cls, **overrides):
 
 # ---- 0) 模块级映射 ----
 print("== 模块映射 ==")
-check("注册表：mixer 家族 9 个 + skillprompt 2 个",
+check("注册表：mixer 家族 9 个 + classic 3 个 + skillprompt 2 个",
       sorted(mod.NODE_CLASS_MAPPINGS),
       ["CameraRig", "PromptFileLoader", "PromptSanitizer", "PromptToggle",
        "SkillPromptLayoutCompiler", "SkillPromptOptimizer",
-       "StringMixer", "StringMixer5", "StringMixer7", "TextGateSplit", "TextSnapshot"])
+       "StringMixer", "StringMixer5", "StringMixer7",
+       "StringMixerClassic", "StringMixerClassic5", "StringMixerClassic7",
+       "TextGateSplit", "TextSnapshot"])
 check("旧 CameraMixer 已移除", "CameraMixer" in mod.NODE_CLASS_MAPPINGS, False)
 check("3框版显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["StringMixer"], "🧵 文本混合 3 / Text Mix 3")
 check("5框版显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["StringMixer5"], "🧵 文本混合 5 / Text Mix 5")
@@ -116,6 +118,28 @@ for name, cls, n in [
     check("全关 + 有内容 -> 空串", run(cls, input_string="", **{
         f"box_{i}": f"b{i}" for i in range(1, n + 1)
     }, **off), "")
+
+# ---- Classic（老版 3/5/7：纯控件 + 分隔符，没有外部输入）----
+for name, cls, n in [
+    ("StringMixerClassic (3-box)", mod.StringMixerClassic, 3),
+    ("StringMixerClassic5 (5-box)", mod.StringMixerClassic5, 5),
+    ("StringMixerClassic7 (7-box)", mod.StringMixerClassic7, 7),
+]:
+    print(f"== {name} ==")
+    spec = cls.INPUT_TYPES()
+    req = spec["required"]
+    expected_keys = {"separator"} | {f"box_{i}" for i in range(1, n + 1)} | {f"enable_{i}" for i in range(1, n + 1)}
+    check(f"INPUT_TYPES 键完整（{len(expected_keys)} 个，无 input_string）", set(req), expected_keys)
+    check("没有 optional（不带外部输入）", spec.get("optional", {}), {})
+    check("默认分隔符是空格", req["separator"][1]["default"], " ")
+    check("显示名带 Classic 后缀", mod.NODE_DISPLAY_NAME_MAPPINGS[cls.__name__].endswith("Classic"), True)
+    check("默认全空 -> 空串", run(cls), "")
+    kwargs = {f"box_{i}": f" b{i} " for i in range(1, n + 1)}
+    check("全开 -> 按序合并（默认空格连接）", run(cls, **kwargs), " ".join(f"b{i}" for i in range(1, n + 1)))
+    kwargs[f"enable_{n}"] = False
+    check("关掉末格 -> 跳过", run(cls, **kwargs), " ".join(f"b{i}" for i in range(1, n)))
+    check("连接符 \\n 解码", run(cls, box_1="A", box_2="B", separator="\\n") if n >= 2 else "A\nB", "A\nB")
+    check("不认 input_string（传了也不影响）", run(cls, input_string="EXT", box_1="A"), "A")
 
 # ---- PromptSanitizer（Prompt Sanitizer）----
 print("== PromptSanitizer (Prompt Sanitizer) ==")

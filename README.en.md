@@ -24,6 +24,10 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 
 ## Changelog
 
+### 3.0.1 — the classic text mixers are back
+
+- **New `StringMixerClassic` / `StringMixerClassic5` / `StringMixerClassic7`** (display name `🧵 文本混合 3/5/7 Classic`): the old plain-widget flavour — toggle boxes + separator only, no panel, no external input. Coexists with the new panel-enabled `StringMixer` 3/5/7 — use whichever you prefer.
+
 ### 3.0.0 — Text Mix grows a picker panel on every box
 
 - **New Text Mix 3 / 5 / 7 shell**: two buttons under each box — `打开面板` and `本框启用：开|关` (green / red); a custom separator row; `input_string` is now a pure port (unconnected = empty); old workflows migrate automatically.
@@ -227,6 +231,8 @@ A complete prompt carries quality words, subject, outfit, environment and lighti
 - **Upstream input is a pure port** (`input_string`; unconnected = empty). Merge order is fixed: external input → box 1 → …
 - **Custom separator** on the bottom row (literal `\n` / `\t` decode to newline / tab).
 - Old workflows' `widgets_values` are migrated automatically; output is unchanged.
+
+**Classic edition**: the old plain-widget flavour is still here — `文本混合 3/5/7 Classic` (`StringMixerClassic` / `StringMixerClassic5` / `StringMixerClassic7`): just toggle boxes + separator, no panel, and the external input is dropped; it lives alongside the new nodes — pick whichever you like.
 
 **The big change in this release: the 打开面板 button on every box** — a full-screen panel opens, and whatever you pick is written straight back into that box:
 

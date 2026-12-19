@@ -84,6 +84,67 @@ class StringMixer7(_StringMixerBase):
     BOX_COUNT = 7
 
 
+class _StringMixerClassicBase:
+    """Classic（老版）文本混合：只有 N 个开关文本框 + 分隔符。
+
+    老样子的回归版：原生控件（没有面板、没有「本框启用」自绘按钮），也不带外部输入。
+    新面板版请用 StringMixer / StringMixer5 / StringMixer7。
+    """
+
+    BOX_COUNT = 0
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        required = {}
+        for i in range(1, cls.BOX_COUNT + 1):
+            required[f"box_{i}"] = ("STRING", {"default": "", "multiline": True})
+            required[f"enable_{i}"] = ("BOOLEAN", {"default": True})
+        required["separator"] = ("STRING", {"default": " ", "multiline": False})
+        return {"required": required}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("string",)
+    FUNCTION = "merge"
+    CATEGORY = "String-Mixer"
+    OUTPUT_NODE = False
+
+    @staticmethod
+    def _decode_separator(s):
+        """把连接符里字面的 \\n / \\t 解码为真实换行 / Tab。"""
+        if not s:
+            return ""
+        return s.replace("\\n", "\n").replace("\\t", "\t")
+
+    def merge(self, separator, **kwargs):
+        segments = []
+        for i in range(1, self.BOX_COUNT + 1):
+            text = kwargs.get(f"box_{i}", "")
+            enabled = kwargs.get(f"enable_{i}", False)
+            if enabled and text:
+                trimmed = str(text).strip()
+                if trimmed:
+                    segments.append(trimmed)
+        return (self._decode_separator(separator).join(segments),)
+
+
+class StringMixerClassic(_StringMixerClassicBase):
+    """文本混合 3 Classic / Text Mix 3 Classic：老版纯控件样式（无外部输入、无面板）。"""
+
+    BOX_COUNT = 3
+
+
+class StringMixerClassic5(_StringMixerClassicBase):
+    """文本混合 5 Classic / Text Mix 5 Classic。"""
+
+    BOX_COUNT = 5
+
+
+class StringMixerClassic7(_StringMixerClassicBase):
+    """文本混合 7 Classic / Text Mix 7 Classic。"""
+
+    BOX_COUNT = 7
+
+
 # ============================================================
 # Prompt Sanitizer —— 纯逻辑段（不依赖 ComfyUI，可直接单测）
 # ============================================================

@@ -175,6 +175,9 @@ from .nodes.mixers import (  # noqa: E402,F401
     StringMixer,
     StringMixer5,
     StringMixer7,
+    StringMixerClassic,
+    StringMixerClassic5,
+    StringMixerClassic7,
     sanitize_prompt,
 )
 from .nodes.toggle import (  # noqa: E402,F401
