@@ -221,11 +221,13 @@ await __wait(300);
 const sep = document.querySelector(".tmix-sep-input");
 __type(sep, " | ");
 await __wait(200);
-// 打开面板按钮：面板模块还没接，先看入口回调有没有被调到
-let opened = null;
-n.__tmix.onOpenPanel = (i) => { opened = i; };
+// 打开面板按钮：现在是 iframe 覆盖层（面板本体在 /text_mix/panel）
 __click(document.querySelector(".tmix-panel"));
-await __wait(200);
+await __wait(800);
+const __host = document.querySelector("#tmix-panel-host");
+const __frame = document.querySelector("#tmix-panel-frame");
+const opened = { host: !!__host, display: __host ? getComputedStyle(__host).display : null, src: __frame ? __frame.getAttribute("src") : null };
+if (__host) __host.style.display = "none"; // 收起，别挡后面的截图
 return {
   box1: __widget(n, "box_1").value,
   box2: __widget(n, "box_2").value,

@@ -31,3 +31,6 @@ NODE_DISPLAY_NAME_MAPPINGS = {
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS"]
+
+# 面板后端（/text_mix/* 路由）随包导入即注册
+from . import text_mix_lib as text_mix_lib  # noqa: E402,F401

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Text Mix 面板 · 网页预览</title>
+  <link rel="stylesheet" href="/text_mix/panel/style.css">
+</head>
+<body>
+
+<!-- 关闭面板后的待机画面 -->
+<div id="closed-screen" class="closed-screen" hidden>
+  <div class="closed-card">
+    <div class="closed-title">🧵 Text Mix 面板 · 网页预览</div>
+    <div class="closed-sub">面板的独立网页版原型（不依赖 ComfyUI）。里面用的是真实的 42,197 位画师数据。</div>
+    <button id="open-btn" class="primary-btn">打开面板</button>
+  </div>
+</div>
+
+<!-- 遮罩 + 面板 -->
+<div id="overlay" class="overlay">
+  <div id="panel" class="panel" role="dialog" aria-modal="true" aria-label="Text Mix 面板">
+
+    <header class="topbar">
+      <div class="tabs" id="tabs">
+        <button class="tab is-active" data-tab="artist">画师</button>
+        <button class="tab" data-tab="character">角色</button>
+        <button class="tab tab-plus" data-tab="plus" title="新建品类">＋</button>
+      </div>
+      <div class="topbar-right">
+        <span id="tab-hint" class="topbar-hint"></span>
+        <button id="close-btn" class="close-btn" title="关闭面板（未应用的勾选会被忽略）">✕</button>
+      </div>
+    </header>
+
+    <div class="bodywrap">
+      <nav class="sidebar" id="sidebar">
+        <button class="side-btn is-active" data-page="all">全部</button>
+        <button class="side-btn" data-page="favorites">收藏夹</button>
+        <button class="side-btn" data-page="llm">配置LLM</button>
+      </nav>
+
+      <!-- 角色页专用的筛选栏（画师页隐藏） -->
+      <aside class="filtercol" id="filtercol" hidden>
+        <div class="fcol-head">
+          <span>筛选</span>
+          <button id="fclear" class="mini-btn" title="清空所有筛选条件">重置</button>
+        </div>
+        <div class="fcol-body" id="fcol-body"></div>
+      </aside>
+
+      <main class="maincol" id="maincol">
+        <div class="toolbar" id="toolbar">
+          <div class="searchwrap">
+            <span class="search-ico">🔍</span>
+            <input id="search-input" type="text" placeholder="搜索画师名…（即时过滤）" autocomplete="off" spellcheck="false">
+          </div>
+          <select id="sort-select" class="sort-select" title="排序">
+            <option value="posts-desc">作品数 ↓</option>
+            <option value="posts-asc">作品数 ↑</option>
+            <option value="name-asc">名字 A→Z</option>
+            <option value="name-desc">名字 Z→A</option>
+            <option value="random">随机</option>
+          </select>
+          <span id="total-hint" class="total-hint"></span>
+        </div>
+
+        <div id="grid" class="grid"></div>
+        <div id="empty-hint" class="empty-hint" hidden></div>
+
+        <div class="pager" id="pager">
+          <button id="prev-btn" class="pager-btn">‹ 上一页</button>
+          <span id="page-label" class="page-label"></span>
+          <button id="next-btn" class="pager-btn">下一页 ›</button>
+          <button id="clear-sel-btn" class="pager-btn sel-clear" hidden title="取消全部勾选（不改动上面的提示词文字）">清空全部所选</button>
+        </div>
+
+        <section class="promptblock" id="promptblock">
+          <div class="promptblock-head">
+            <span class="promptblock-title">当前框的提示词预览</span>
+            <span id="sel-hint" class="sel-hint"></span>
+            <span class="promptblock-actions">
+              <button id="undo-btn" class="mini-btn" title="撤销（Ctrl+Z）">↶ 撤销</button>
+              <button id="redo-btn" class="mini-btn" title="重做（Ctrl+Y）">↷ 重做</button>
+            </span>
+          </div>
+          <textarea id="preview-ta" class="preview-ta" spellcheck="false"
+            placeholder="这里就是节点上那一格的文字，可以直接编辑；光标停在这里，再点右侧的「插入到光标后」…"></textarea>
+        </section>
+
+        <div id="placeholder-page" class="placeholder-page" hidden></div>
+
+        <!-- 配置LLM 页（全局设置；state.page === "llm" 时显示） -->
+        <section id="llm-page" class="llm-page" hidden>
+          <div class="llm-top">
+            <select id="llm-select" class="llm-select" title="当前配置（右键：重命名 / 删除）"></select>
+            <button id="llm-new" class="llm-btn2" type="button">新建配置</button>
+            <button id="llm-test" class="llm-btn2" type="button">连通测试</button>
+            <span id="llm-dot" class="llm-dot llm-idle" title="连通测试指示灯"></span>
+            <span id="llm-testmsg" class="llm-testmsg"></span>
+            <span class="llm-savehint">改动自动保存</span>
+          </div>
+          <div class="llm-card">
+            <label class="llm-row"><span class="llm-k">API服务地址：</span>
+              <input id="llm-url" type="text" placeholder="https://1.2.3.4/v1/" spellcheck="false" autocomplete="off"></label>
+            <label class="llm-row"><span class="llm-k">模型名：</span>
+              <input id="llm-model" type="text" placeholder="Qwen3" spellcheck="false" autocomplete="off"></label>
+            <label class="llm-row"><span class="llm-k">API KEY：</span>
+              <input id="llm-key" type="password" placeholder="sk-…" spellcheck="false" autocomplete="off">
+              <button id="llm-eye" class="mini-btn" type="button" title="显示 / 隐藏">👁</button></label>
+            <label class="llm-row"><span class="llm-k">思考强度：</span>
+              <select id="llm-reasoning" class="llm-rowsel" title="开启思考后模型先想再答；返回里的思维链会被自动滤掉">
+                <option value="off">关（off）</option>
+                <option value="low">低（low）</option>
+                <option value="medium">中（medium）</option>
+                <option value="high">高（high）</option>
+                <option value="xhigh">强（xhigh）</option>
+              </select></label>
+          </div>
+          <div id="llm-prompts"></div>
+        </section>
+
+        <!-- LLM提示词编辑器（tab = "editor"；永远是最后一个 tab） -->
+        <section id="editor-page" class="editor-page" hidden>
+          <div class="ed-top">
+            <span class="ed-k">当前模型：</span><span id="ed-model" class="ed-ro" title="在「配置LLM」页改"></span>
+            <span class="ed-k">思考强度：</span><span id="ed-reason" class="ed-ro" title="在「配置LLM」页改"></span>
+            <span class="ed-k">回写语言：</span>
+            <select id="ed-lang" class="llm-rowsel ed-lang" title="每一轮把哪一版写回节点框">
+              <option value="en">英文</option>
+              <option value="zh">中文</option>
+            </select>
+          </div>
+          <div class="ed-syswrap">
+            <div class="ed-syshead">
+              <span>系统提示词（可改）</span>
+              <button id="ed-sys-reset" class="mini-btn" type="button" title="恢复为默认的系统提示词">↺ 恢复默认</button>
+            </div>
+            <textarea id="ed-system" class="ed-system" spellcheck="false"></textarea>
+          </div>
+          <div id="ed-log" class="ed-log"></div>
+          <div class="ed-inputrow">
+            <input id="ed-input" type="text" placeholder="说说想怎么改 —— 例如：把姿势改成坐在椅子上（Enter 发送）" spellcheck="false" autocomplete="off">
+            <button id="ed-send" class="ed-send" type="button">发送</button>
+          </div>
+          <div class="ed-prevwrap">
+            <div class="ed-prevhead">
+              <span class="promptblock-title">当前提示词（实时预览）</span>
+              <span class="ed-prevhint">＝ 节点框里的文字（第一轮从这里读，每轮改完回写到这里）；可直接编辑</span>
+            </div>
+            <textarea id="ed-preview" class="preview-ta ed-preview" spellcheck="false" placeholder="当前框的提示词…"></textarea>
+          </div>
+        </section>
+      </main>
+
+      <aside class="detail" id="detail"></aside>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="/text_mix/panel/app.js"></script>
+</body>
+</html>

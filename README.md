@@ -234,6 +234,18 @@ git clone <本仓库地址> comfyui-string-mixer
 输出：masterpiece, best quality, cherry blossoms, soft light
 ```
 
+### 🎛 面板（选词 / 配置LLM / 提示词编辑器）
+
+每格文字框下面有 `打开面板` / `本框启用：开|关` 两个按钮，最底下是分隔符行。点「打开面板」弹出全屏面板（iframe）：
+
+- **画师 / 角色**：真实库（42,197 位画师、8,000 位角色），搜索、排序、筛选（角色：性别/发色/发长/瞳色/作品）、分页 40/页、收藏 ★；选中后在右侧详情里「插入到光标后 / 复制 / 替换」，文字实时回写进这一格
+- **自定义品类**（预置 `服装` `背景与环境` `姿势`，可 `＋` 新建）：卡片 + 详情，上传预览图（自动转 webp）、「尝试读取图片提示词」读 PNG 里的 positive、`使用LLM从提示词提取为 TAGS / 自然语言`
+- **配置LLM**：多份配置（地址 / 模型名 / API KEY / 思考强度 off·low·medium·high·xhigh · max_tokens 8192）＋ 每品类的转换提示词；连通测试（/models + 1-token chat）指示灯
+- **LLM提示词编辑器**（永远是最后一个 tab）：对话式改词——说一句新需求，LLM 按「最小 / 合理 / 忠实」三原则改当前框的提示词，按回写语言（中/英）整段写回；对话记录按框存 20 来回
+
+数据存在 `<ComfyUI>/user/prompt-workshop/`，接口与文件格式见 [docs/text-mix-storage.md](docs/text-mix-storage.md)。
+自测：`node tools/shots/verify_text_mix_panel.mjs`（需 ComfyUI 跑在 8199）。
+
 ---
 
 ## 🧼 提示词净化 / Prompt Cleaner

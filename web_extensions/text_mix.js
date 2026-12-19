@@ -76,14 +76,78 @@ function paintToggle(btn, on) {
   btn.classList.toggle("is-off", !on);
 }
 
-// 「打开面板」：面板模块还没接入，先留一个统一的入口，之后由面板那边接管
-function openPanel(node, index) {
-  const st = node.__tmix;
-  if (st && typeof st.onOpenPanel === "function") {
-    st.onOpenPanel(index);
+// ------------------------------------------------------------------ 面板：/text_mix/panel 的 iframe 覆盖层
+const PANEL_URL = "/text_mix/panel";
+const tmixPanel = { host: null, frame: null, ready: false, box: null };
+
+function ensurePanelHost() {
+  if (tmixPanel.host && document.body.contains(tmixPanel.host)) return tmixPanel.frame;
+  const host = document.createElement("div");
+  host.id = "tmix-panel-host";
+  host.style.cssText = "position:fixed;inset:0;z-index:20000;display:none;";
+  const frame = document.createElement("iframe");
+  frame.id = "tmix-panel-frame";
+  frame.src = PANEL_URL;
+  frame.style.cssText = "width:100vw;height:100vh;border:0;display:block;background:#15171b;";
+  frame.setAttribute("allow", "clipboard-read; clipboard-write");
+  host.appendChild(frame);
+  document.body.appendChild(host);
+  tmixPanel.host = host;
+  tmixPanel.frame = frame;
+  tmixPanel.ready = false;
+  window.addEventListener("message", onPanelMessage);
+  return frame;
+}
+
+function postToPanel(msg) {
+  try {
+    tmixPanel.frame?.contentWindow?.postMessage(msg, "*");
+  } catch {}
+}
+
+function onPanelMessage(e) {
+  if (!tmixPanel.frame || e.source !== tmixPanel.frame.contentWindow) return;
+  const d = e.data || {};
+  if (d.type === "tmix:ready") {
+    tmixPanel.ready = true;
+    if (tmixPanel.box) postToPanel({ type: "tmix:init", boxKey: tmixPanel.box.boxKey, text: tmixPanel.box.text0() });
     return;
   }
-  console.info(`[Text Mix] 打开第 ${index} 格面板（面板待接入）`);
+  if (d.type === "tmix:close") {
+    hidePanel();
+    return;
+  }
+  if (d.type === "tmix:preview" && tmixPanel.box) {
+    const { node, boxW } = tmixPanel.box;
+    const text = String(d.text ?? "");
+    if (boxW.value !== text) {
+      boxW.value = text;
+      boxW.callback?.(text);
+      node.setDirtyCanvas?.(true, true);
+      app.graph?.change?.();
+    }
+  }
+}
+
+function hidePanel() {
+  if (tmixPanel.host) tmixPanel.host.style.display = "none";
+  tmixPanel.box = null;
+}
+
+// 「打开面板」：显示 iframe 覆盖层，把这一格的 boxKey 与当前文本发进去
+function openPanel(node, index) {
+  const st = node.__tmix;
+  const row = st?.rows?.find((r) => r.index === index);
+  if (!row) return;
+  ensurePanelHost();
+  tmixPanel.box = {
+    node,
+    boxW: row.boxW,
+    boxKey: `${node.id}:${index}`,
+    text0: () => String(row.boxW.value ?? ""),
+  };
+  tmixPanel.host.style.display = "block";
+  if (tmixPanel.ready) postToPanel({ type: "tmix:init", boxKey: tmixPanel.box.boxKey, text: tmixPanel.box.text0() });
 }
 
 function stopCanvasDrag(el) {
