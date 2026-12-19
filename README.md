@@ -392,6 +392,14 @@ skillprompt/skills/<名字>/SKILL.md
 
 ---
 
+## 数据来源与致谢
+
+- **画师索引**：Anima Style Gallery（https://anima.mooshieblob.com/）的公开索引（42,197 位画师；样图走其 CDN）
+- **角色数据 / 官方 tags**：AnimaDex（https://github.com/zetaneko/AnimaDex）与 Comfyui-Anima-Tools 的公开数据
+- **灵感起点**：Comfyui-Anima-Tools（https://github.com/nregret/Comfyui-Anima-Tools）的 Anima 提示词节点启发了「节点带选词面板」的想法；
+  本项目的面板、自定义品类库、配置LLM、LLM提示词编辑器及全部代码为本项目原创实现
+- 如数据/作者方希望调整署名或下架，请开 issue 联系
+
 ## License
 
 MIT
