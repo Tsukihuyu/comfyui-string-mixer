@@ -70,27 +70,38 @@ for name, cls, n in [
 ]:
     print(f"== {name} ==")
     req = cls.INPUT_TYPES()["required"]
+    opt = cls.INPUT_TYPES().get("optional", {})
 
-    # 键完整性：input_string + box_1..N + enable_1..N + separator
-    expected_keys = {"input_string", "separator"} | {
+    # 键完整性：box_1..N + enable_1..N + separator（全是控件）
+    expected_keys = {"separator"} | {
         f"box_{i}" for i in range(1, n + 1)
     } | {f"enable_{i}" for i in range(1, n + 1)}
     check(f"INPUT_TYPES 键完整（{len(expected_keys)} 个）", set(req), expected_keys)
 
+    # 上游输入是纯端口（forceInput、不在 required 控件里）
+    check("input_string 不在 required 控件里", "input_string" in req, False)
+    check("input_string 是可选端口（forceInput）",
+          opt.get("input_string", ({}, {}))[1].get("forceInput"), True)
+    check("box 控件带占位提示",
+          all(req[f"box_{i}"][1].get("placeholder") == mod.nodes.mixers.BOX_PLACEHOLDER
+              for i in range(1, n + 1)), True)
+    check("默认分隔符 ', '", req["separator"][1]["default"], ", ")
+
     # 模拟 ComfyUI 全参调用（签名必须能吃下所有输入键）
     check("默认全空 -> 空串", run(cls), "")
+    check("不接上游（input_string=None）-> 照常合并", run(cls, **{f"box_{n}": "B"}), "B")
 
-    # 外部输入 + 全部框开启且非空 -> 段顺序 外部 -> Box1..N
+    # 上游输入 + 全部框开启且非空 -> 段顺序 上游 -> Box1..N
     kwargs = {f"box_{i}": f" b{i} " for i in range(1, n + 1)}
-    check("段顺序 外部->Box1..N + trim", run(cls, input_string="EXT", **kwargs),
-          " ".join(["EXT"] + [f"b{i}" for i in range(1, n + 1)]))
+    check("段顺序 上游->Box1..N + trim", run(cls, input_string="EXT", **kwargs),
+          ", ".join(["EXT"] + [f"b{i}" for i in range(1, n + 1)]))
 
     # 关掉中间一个框 -> 该段跳过
     if n >= 2:
         kwargs = {f"box_{i}": f"b{i}" for i in range(1, n + 1)}
         kwargs[f"enable_{n // 2 + 1}"] = False
         expected = [f"b{i}" for i in range(1, n + 1) if i != n // 2 + 1]
-        check(f"关掉 box_{n // 2 + 1} -> 跳过", run(cls, **kwargs), " ".join(expected))
+        check(f"关掉 box_{n // 2 + 1} -> 跳过", run(cls, **kwargs), ", ".join(expected))
 
     # 纯空格视为空 -> 跳过
     check("纯空格框被跳过", run(cls, input_string="A", **{f"box_{n}": "   "}), "A")

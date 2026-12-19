@@ -7,6 +7,10 @@ import re
 
 from .textscan import PROTECTED_TOKEN_RE, _split_segments  # noqa: F401
 
+# 每格文本框空着时显示的占位提示（前端也认 INPUT_TYPES 里的 placeholder）
+BOX_PLACEHOLDER = "直接输入，或点下方「打开面板」选择…"
+
+
 class _StringMixerBase:
     """String Mixer 系列基类：INPUT_TYPES 生成与合并逻辑，子类只需声明 BOX_COUNT。"""
 
@@ -14,15 +18,19 @@ class _StringMixerBase:
 
     @classmethod
     def INPUT_TYPES(cls):
-        required = {
-            # 普通 STRING 控件：现代前端可直接把它当端口连，无需 JS 转换
-            "input_string": ("STRING", {"default": ""}),
-        }
+        required = {}
         for i in range(1, cls.BOX_COUNT + 1):
-            required[f"box_{i}"] = ("STRING", {"default": "", "multiline": True})
+            required[f"box_{i}"] = ("STRING", {
+                "default": "", "multiline": True,
+                "placeholder": BOX_PLACEHOLDER,
+            })
             required[f"enable_{i}"] = ("BOOLEAN", {"default": True})
-        required["separator"] = ("STRING", {"default": " ", "multiline": False})
-        return {"required": required}
+        required["separator"] = ("STRING", {"default": ", ", "multiline": False})
+        # 上游输入是纯端口：不接线就没有（按空处理），没有可手填的文本框
+        return {
+            "required": required,
+            "optional": {"input_string": ("STRING", {"forceInput": True})},
+        }
 
     RETURN_TYPES = ("STRING",)
     RETURN_NAMES = ("string",)
@@ -37,17 +45,19 @@ class _StringMixerBase:
             return ""
         return s.replace("\\n", "\n").replace("\\t", "\t")
 
-    def merge(self, input_string, separator, **kwargs):
+    def merge(self, separator, input_string=None, **kwargs):
         segments = []
-        # (文本, 是否开启)，按合并顺序：外部输入优先，随后 Box 1..N
-        candidates = [(input_string, True)]
+        # (文本, 是否开启)，按合并顺序：上游输入优先，随后 Box 1..N
+        candidates = []
+        if input_string is not None:
+            candidates.append((input_string, True))
         for i in range(1, self.BOX_COUNT + 1):
             candidates.append(
                 (kwargs.get(f"box_{i}", ""), kwargs.get(f"enable_{i}", False))
             )
         for text, enabled in candidates:
             if enabled and text:
-                trimmed = text.strip()
+                trimmed = str(text).strip()
                 if trimmed:  # 空 / 纯空格一律跳过
                     segments.append(trimmed)
         return (self._decode_separator(separator).join(segments),)

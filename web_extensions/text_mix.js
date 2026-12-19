@@ -1,0 +1,302 @@
+// Text Mix（StringMixer / StringMixer5 / StringMixer7）—— 节点外壳界面
+//
+// 每格（按 3 / 5 / 7 版本数量）：
+//   原生多行文本框  →  下方一行两个按钮：[打开面板]  [本框启用：开 / 关]
+// 最底下一行：分隔符
+//
+// 原生 enable_i、separator 控件被隐藏（值照旧随工作流保存和序列化，界面不显示）；
+// 原生的 box_i 多行文本框照旧是「原生高度」，我们只在它下面插一行自绘按钮。
+// 三个版本共用这一份代码，只差框数。
+
+import { app } from "../../scripts/app.js";
+
+const NODE_COUNTS = { StringMixer: 3, StringMixer5: 5, StringMixer7: 7 };
+const ROW_H = 20; // 按钮行高度
+const SEP_H = 22; // 分隔符行高度
+const SEP_PAD = 8; // 分隔符行下面到节点底边要留的空（紧贴底边太憋屈）
+// 自绘行的 DOM 控件 margin 比原生控件（10）小得多：既少浪费纵向空隙，又不抢横向宽度
+const ROW_MARGIN = 2;
+const STYLE_ID = "tmix-style";
+
+const CSS = `
+.tmix-row { display: flex; gap: 6px; width: 100%; height: ${ROW_H}px; box-sizing: border-box; padding: 0 8px; }
+.tmix-btn {
+  flex: 1 1 0; min-width: 0; height: ${ROW_H}px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  border: 1px solid rgba(255, 255, 255, .16); border-radius: 5px;
+  background: rgba(255, 255, 255, .05); color: #d7dce3;
+  font: inherit; font-size: 11px; font-weight: 600; line-height: 1; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.tmix-btn:hover { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .30); }
+.tmix-toggle.is-on {
+  background: rgba(46, 160, 67, .22); border-color: rgba(74, 222, 128, .75); color: #86efac;
+}
+.tmix-toggle.is-on:hover { background: rgba(46, 160, 67, .32); border-color: rgba(74, 222, 128, .9); }
+.tmix-toggle.is-off {
+  background: rgba(248, 81, 73, .15); border-color: rgba(248, 81, 73, .55); color: #fca5a5;
+}
+.tmix-toggle.is-off:hover { background: rgba(248, 81, 73, .24); border-color: rgba(248, 81, 73, .75); }
+.tmix-sepwrap {
+  display: flex; flex-direction: column; width: 100%; box-sizing: border-box;
+  height: ${SEP_H + SEP_PAD}px; padding: 0 8px ${SEP_PAD}px;
+}
+.tmix-sep {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: ${SEP_H}px;
+  box-sizing: border-box; padding: 0 8px; border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .04);
+}
+.tmix-sep-label { flex: 0 0 auto; font-size: 11px; font-weight: 600; color: #9aa4b2; }
+.tmix-sep-input {
+  flex: 1 1 auto; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent;
+  color: #e5e7eb; font: inherit; font-size: 11px; text-align: right;
+}
+`;
+
+function injectStyle() {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = CSS;
+  document.head.appendChild(style);
+}
+
+function getWidget(node, name) {
+  return (node.widgets || []).find((w) => w && w.name === name);
+}
+
+// 旧版分隔符里的字面 \n / \t 要按真实换行 / Tab 处理（与后端 _decode_separator 一致）
+function decodeSeparator(s) {
+  return String(s || "").replace(/\\n/g, "\n").replace(/\\t/g, "\t");
+}
+
+function paintToggle(btn, on) {
+  btn.textContent = `本框启用：${on ? "开" : "关"}`;
+  btn.classList.toggle("is-on", on);
+  btn.classList.toggle("is-off", !on);
+}
+
+// 「打开面板」：面板模块还没接入，先留一个统一的入口，之后由面板那边接管
+function openPanel(node, index) {
+  const st = node.__tmix;
+  if (st && typeof st.onOpenPanel === "function") {
+    st.onOpenPanel(index);
+    return;
+  }
+  console.info(`[Text Mix] 打开第 ${index} 格面板（面板待接入）`);
+}
+
+function stopCanvasDrag(el) {
+  for (const name of ["pointerdown", "mousedown"]) {
+    el.addEventListener(name, (e) => e.stopPropagation());
+  }
+}
+
+function setupNode(node) {
+  if (node.__tmix) return;
+  const count = NODE_COUNTS[node.type];
+  if (!count) return;
+  injectStyle();
+
+  const st = (node.__tmix = { count, rows: [], sepInput: null, onOpenPanel: null });
+
+  for (let i = 1; i <= count; i++) {
+    const boxW = getWidget(node, `box_${i}`);
+    const enableW = getWidget(node, `enable_${i}`);
+    if (!boxW || !enableW) continue;
+
+    // 占位提示：原生多行框的 textarea 就是 widget.element（前端把它做成 DOM 控件）
+    const ta = boxW.element || boxW.inputEl;
+    if (ta && ta.tagName === "TEXTAREA") {
+      ta.placeholder = "直接输入，或点下方「打开面板」选择…";
+    }
+
+    const row = document.createElement("div");
+    row.className = "tmix-row";
+    stopCanvasDrag(row);
+
+    const panelBtn = document.createElement("button");
+    panelBtn.type = "button";
+    panelBtn.className = "tmix-btn tmix-panel";
+    panelBtn.textContent = "打开面板";
+    panelBtn.title = "打开面板，为这一格挑选并填入提示词";
+    panelBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openPanel(node, i);
+    });
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = "tmix-btn tmix-toggle";
+    toggleBtn.title = "关掉后这一格不参与合并；文字照旧可以编辑";
+    paintToggle(toggleBtn, Boolean(enableW.value));
+    toggleBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      enableW.value = !enableW.value;
+      enableW.callback?.(enableW.value);
+      paintToggle(toggleBtn, Boolean(enableW.value));
+      node.setDirtyCanvas?.(true, true);
+      app.graph?.change?.();
+    });
+
+    row.append(panelBtn, toggleBtn);
+
+    const rowWidget = node.addDOMWidget(`tmix_row_${i}`, "tmix_row", row, { serialize: false, margin: ROW_MARGIN });
+    rowWidget.serialize = false;
+    // 实测：可见高度 = computeSize + 4 − 2*margin，占位高度 = computeSize + 4
+    rowWidget.computeSize = (width) => [width ?? 260, ROW_H];
+
+    st.rows.push({ index: i, boxW, enableW, rowWidget, toggleBtn });
+  }
+
+  // ---- 分隔符行（自绘，隐藏原生 separator 控件）
+  const sepW = getWidget(node, "separator");
+  // 外面套一层：给下方留出底边距，不然分隔符行几乎贴着节点底边
+  const sepWrap = document.createElement("div");
+  sepWrap.className = "tmix-sepwrap";
+  stopCanvasDrag(sepWrap);
+  const sepEl = document.createElement("div");
+  sepEl.className = "tmix-sep";
+  stopCanvasDrag(sepEl);
+
+  const sepLabel = document.createElement("span");
+  sepLabel.className = "tmix-sep-label";
+  sepLabel.textContent = "分隔符";
+
+  const sepInput = document.createElement("input");
+  sepInput.type = "text";
+  sepInput.className = "tmix-sep-input";
+  sepInput.spellcheck = false;
+  sepInput.value = String(sepW?.value ?? ", ");
+  sepInput.title = "各格之间用这个字串连接；字面 \\n / \\t 会当成真换行 / Tab";
+  sepInput.addEventListener("input", () => {
+    if (!sepW) return;
+    sepW.value = sepInput.value;
+    sepW.callback?.(sepInput.value);
+    node.setDirtyCanvas?.(true, true);
+    app.graph?.change?.();
+  });
+
+  sepEl.append(sepLabel, sepInput);
+  sepWrap.append(sepEl);
+  const sepWidget = node.addDOMWidget("tmix_sep", "tmix_sep", sepWrap, { serialize: false, margin: ROW_MARGIN });
+  sepWidget.serialize = false;
+  sepWidget.computeSize = (width) => [width ?? 260, SEP_H + SEP_PAD];
+  st.sepInput = sepInput;
+
+  // ---- 原生控件：隐藏 enable_i 和 separator（值照旧序列化）
+  for (const r of st.rows) r.enableW.hidden = true;
+  if (sepW) sepW.hidden = true;
+
+  // ---- 重排控件：box_1, row_1, enable_1, box_2, row_2, enable_2, ..., sepDow, separator
+  // 序列化只认 serialize !== false 的控件，所以剩下的顺序仍是 box_1, enable_1, ..., separator
+  const ordered = [];
+  for (const r of st.rows) ordered.push(r.boxW, r.rowWidget, r.enableW);
+  ordered.push(sepWidget);
+  if (sepW) ordered.push(sepW);
+  for (const w of node.widgets) {
+    if (!ordered.includes(w)) ordered.push(w);
+  }
+  node.widgets.splice(0, node.widgets.length, ...ordered);
+
+  // ---- 载入工作流后的同步 / 老工作流迁移
+  const onConfigure = node.onConfigure;
+  node.onConfigure = function (info) {
+    const r = onConfigure?.apply(this, arguments);
+    migrateLegacy(this);
+    syncFromWidgets(this);
+    return r;
+  };
+}
+
+function syncFromWidgets(node) {
+  const st = node.__tmix;
+  if (!st) return;
+  for (const r of st.rows) paintToggle(r.toggleBtn, Boolean(r.enableW.value));
+  const sepW = getWidget(node, "separator");
+  if (st.sepInput && sepW) st.sepInput.value = String(sepW.value ?? "");
+}
+
+// 旧工作流（input_string 还是文本框那版）的位置序列：
+//   [input_string, box_1, enable_1, ..., box_N, enable_N, separator]  （2N+2 个）
+// 新版少掉了第一格（input_string 成了纯端口）：  [box_1, enable_1, ..., separator]（2N+1 个）
+// configure 会按位置把旧值塞进新控件（全错位），这里按旧布局取回真值再填一遍。
+// 注意：原始数组要在 ComfyUI 自己的 migrateWidgetsValues 之前留存（见 beforeRegisterNodeDef
+// 里对 prototype.configure 的包裹），到 onConfigure 时它已经被截断过了。
+function migrateLegacy(node) {
+  const st = node.__tmix;
+  if (!st) return;
+  const raw = node.__tmixRaw;
+  node.__tmixRaw = null;
+  const N = st.count;
+  const vals = raw?.widgets_values;
+  if (!Array.isArray(vals) || vals.length !== 2 * N + 2) return;
+
+  const boxes = [];
+  const enables = [];
+  for (let i = 0; i < N; i++) {
+    boxes.push(String(vals[1 + i * 2] ?? ""));
+    enables.push(Boolean(vals[2 + i * 2]));
+  }
+  const sep = String(vals[2 * N + 1] ?? ", ");
+  const oldInput = String(vals[0] ?? "");
+
+  // 旧版里上游文本框永远排最前、永远参与合并。把它并进第一个启用的框，输出不变。
+  // 若上游端口本来就接着线（连入值覆盖文本框），旧文本框里的值不生效，也就不搬。
+  const linked = raw.linked_input || (node.inputs || []).some((inp) => inp.name === "input_string" && inp.link != null);
+  const head = oldInput.trim();
+  if (!linked && head) {
+    let k = enables.findIndex(Boolean);
+    if (k < 0) {
+      enables[0] = true;
+      k = 0;
+    }
+    const tail = boxes[k].trim();
+    boxes[k] = tail ? `${head}${decodeSeparator(sep)}${tail}` : head;
+  }
+
+  for (let i = 1; i <= N; i++) {
+    const bw = getWidget(node, `box_${i}`);
+    const ew = getWidget(node, `enable_${i}`);
+    if (bw) bw.value = boxes[i - 1];
+    if (ew) ew.value = enables[i - 1];
+  }
+  const sepW = getWidget(node, "separator");
+  if (sepW) sepW.value = sep;
+}
+
+app.registerExtension({
+  name: "StringMixer.TextMix",
+  beforeRegisterNodeDef(nodeType, nodeData) {
+    if (!NODE_COUNTS[nodeData?.name]) return;
+
+    // 在 ComfyUI 的 configure 改写 widgets_values（migrateWidgetsValues）之前，把原始序列留一份：
+    // 旧布局的 2N+2 个值到 onConfigure 时已经被截成 2N+1 个，认不出是旧格式了。
+    const prevConfigure = nodeType.prototype.configure;
+    nodeType.prototype.configure = function (info) {
+      try {
+        this.__tmixRaw = {
+          widgets_values: Array.isArray(info?.widgets_values) ? info.widgets_values.slice() : null,
+          linked_input: Array.isArray(info?.inputs)
+            ? info.inputs.some((i) => i && i.name === "input_string" && i.link != null)
+            : false,
+        };
+      } catch {
+        this.__tmixRaw = null;
+      }
+      return prevConfigure.apply(this, arguments);
+    };
+
+    const onNodeCreated = nodeType.prototype.onNodeCreated;
+    nodeType.prototype.onNodeCreated = function () {
+      const r = onNodeCreated?.apply(this, arguments);
+      setupNode(this);
+      return r;
+    };
+  },
+  loadedGraphNode(node) {
+    if (NODE_COUNTS[node.type]) setupNode(node);
+  },
+});
