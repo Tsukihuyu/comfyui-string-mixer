@@ -42,7 +42,7 @@ prompt-workshop/
     ]
   },
   "prompts": {
-    "outfit": { "tags": "…{{input}}…", "natural": "…{{input}}…" }
+    "outfit": { "tags": "…{{input}}…", "natural": "…{{input}}…", "imgTags": "…", "imgNatural": "…" }
   },
   "editor": { "system": "你是用户的文生图提示词修改助手……", "language": "en" }
 }
@@ -52,9 +52,11 @@ prompt-workshop/
 - `reasoning`（思考强度）：`off / low / medium / high / xhigh`；请求体（llama.cpp / Strata 方言）：非 off → `reasoning_effort: <level>`；
   off → `reasoning_effort: "none"` + `chat_template_kwargs: {"enable_thinking": false}`。
   （llama.cpp 上的 Qwen3.8 模板只认 low/medium/xhigh，high 会 500；Qwen4/Strata 四档都认。）
-- `prompts` 只有**自定义品类**（按 slug）才有。默认模板在 `panel/app.js` 的 `DEF_PROMPTS`：`outfit` / `background` / `pose` 各一套；
-  其它新建品类用通用模板（品类名填进「…」里）。`{{input}}` = 条目 positive；没写占位符时后端把原文接在末尾。
+- `prompts` 只有**自定义品类**（按 slug）才有，每品类四段：`tags` / `natural`（文字版「转换提示词」，`{{input}}` = 条目 positive；没写占位符时后端把原文接在末尾）
+  + `imgTags` / `imgNatural`（【识图】版提示词，**不用 `{{input}}`**——上传的图片会和提示词一起发给模型）。
+  默认模板在 `panel/app.js` 的 `DEF_PROMPTS`：`outfit` / `background` / `pose` 各一套（含两份识图版，NSFW 内容要求模型如实回答、不拒绝不弱化）；其它新建品类用通用模板（品类名填进「…」里）。
   转 TAGS → 英文 tag 列表；转自然语言 → **英文自然语言句子**（默认提示词要求英文输出）。
+  【识图】用的是「配置LLM」当前激活的那份配置，**模型必须支持多模态（能看图）**。
 - `editor.system` / `editor.language`：LLM提示词编辑器（三段格式：`【中文版】/【英文版】/【修改说明】`）与回写语言 `en`/`zh`。
 - **思维链过滤**（后端做）：只用 `choices[0].message.content`，不用 `reasoning_content`；content 里的 `<think>…</think>`（含未闭合 / 多余 `</think>`）一律剥掉。
 - **输出清洗**：剥 ``` 围栏行、去「TAGS:/输出:/结果:」前缀；tags 只留第一行、去编号/引号；`max_tokens` 默认 8192，空内容 ×2 重试一次；`high` 遇 5xx 模板报错自动降 `medium` 重试。
@@ -92,6 +94,7 @@ prompt-workshop/
 | POST | `/text_mix/libs` | 整包写自定义品类（数组里没有的品类文件夹会被删；dataURL 图 → `images/<id>.webp`；清孤儿图） |
 | POST | `/text_mix/llm/test` | 连通测试：GET /models + 必发 1-token chat（带思考档位） |
 | POST | `/text_mix/llm/extract` | 条目表单的「用LLM提取为 TAGS / 自然语言」 |
+| POST | `/text_mix/llm/vision` | 条目表单的「使用识图从图片提取为 TAGS / 自然语言」（识图提示词 + 图片 data URL → 多模态模型） |
 | POST | `/text_mix/llm/edit` | LLM提示词编辑器（system + 当前提示词 + 新需求 → 三段解析） |
 
 ## 前端怎么调它

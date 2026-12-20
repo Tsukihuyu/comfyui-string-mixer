@@ -508,6 +508,80 @@ def llm_extract(payload):
     return out
 
 
+def llm_vision(payload):
+    """LLM 识图：识图提示词 + 图片(data URL) → 当前配置的模型（需支持多模态）→ 剥思维链 + 清洗 → 纯文本。"""
+    base = (payload.get("base_url") or "").strip().rstrip("/")
+    model = (payload.get("model") or "").strip()
+    key = payload.get("api_key") or ""
+    level = payload.get("reasoning") or "off"
+    kind = payload.get("kind") or "natural"
+    prompt = payload.get("prompt") or ""
+    image = (payload.get("image") or "").strip()
+    try:
+        max_tokens = int(payload.get("max_tokens") or 8192)
+    except Exception:
+        max_tokens = 8192
+    if not base:
+        return {"ok": False, "detail": "没填 API服务地址"}
+    if not base.lower().startswith(("http://", "https://")):
+        return {"ok": False, "detail": "API服务地址要以 http:// 或 https:// 开头"}
+    if not model:
+        return {"ok": False, "detail": "没填模型名"}
+    if not prompt.strip():
+        return {"ok": False, "detail": "没有识图提示词"}
+    if not image:
+        return {"ok": False, "detail": "没有图片 —— 先上传预览图"}
+    if not image.startswith("data:image/"):
+        return {"ok": False, "detail": "图片数据不是 data:image/… URL"}
+    messages = [
+        {
+            "role": "user",
+            "content": [
+                {"type": "text", "text": prompt},
+                {"type": "image_url", "image_url": {"url": image}},
+            ],
+        }
+    ]
+    t0 = time.time()
+    note = ""
+    msg = None
+    content = ""
+    text = ""
+    j = None
+    for _attempt in range(2):
+        try:
+            j, _used_level, note2 = _chat_with_fallback(base, model, key, messages, level, max_tokens)
+        except RuntimeError as e:
+            return {"ok": False, "detail": str(e)}
+        if note2:
+            note = note2
+        try:
+            msg = j["choices"][0]["message"]
+        except Exception:
+            return {"ok": False, "detail": "返回体里没有 choices[0].message"}
+        content = msg.get("content") or ""
+        text = clean_output(strip_think(content), kind)
+        if text:
+            break
+        # 空内容：多半是思考把 max_tokens 吃光了 → 翻倍再试一次
+        max_tokens *= 2
+    dt = int((time.time() - t0) * 1000)
+    rc_field = (msg or {}).get("reasoning_content") or (msg or {}).get("reasoning") or ""
+    reasoning_chars = len(rc_field) if rc_field else max(0, len(content.strip()) - len(strip_think(content)))
+    usage = (j or {}).get("usage") or {}
+    out = {
+        "ok": True,
+        "text": text,
+        "latency_ms": dt,
+        "reasoning_used": bool(reasoning_chars),
+        "reasoning_chars": reasoning_chars,
+        "usage": {"prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens")},
+    }
+    if note:
+        out["note"] = note
+    return out
+
+
 def parse_editor_sections(raw):
     """把「LLM提示词编辑器」的回答切成 中文版 / 英文版 / 修改说明 三段（认 【中文版】、**中文版**、## 中文版、中文版： 等写法）。"""
     t = "\n".join(ln for ln in (raw or "").splitlines() if not ln.strip().startswith("```"))
@@ -662,7 +736,7 @@ if PromptServer is not None:
     @_routes.post("/text_mix/llm/{action}")
     async def _text_mix_llm(request):
         action = request.match_info.get("action", "")
-        fn = {"test": llm_test, "extract": llm_extract, "edit": llm_edit}.get(action)
+        fn = {"test": llm_test, "extract": llm_extract, "edit": llm_edit, "vision": llm_vision}.get(action)
         if fn is None:
             raise web.HTTPNotFound()
         try:

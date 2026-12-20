@@ -452,9 +452,10 @@ html, body {
 .llm-pt-head { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; }
 .llm-pt-title { font-size: 14px; font-weight: 700; color: var(--text); }
 .llm-pt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.llm-pt-grid + .llm-pt-grid { margin-top: 10px; }
 .llm-pt-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .llm-pt-label { font-size: 11px; color: var(--muted); }
-.llm-pta { width: 100%; box-sizing: border-box; min-height: 300px; resize: vertical; padding: 8px 10px; font: inherit; font-size: 12px; line-height: 1.55; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 8px; outline: none; }
+.llm-pta { width: 100%; box-sizing: border-box; min-height: 250px; resize: vertical; padding: 8px 10px; font: inherit; font-size: 12px; line-height: 1.55; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 8px; outline: none; }
 .llm-pta:focus { border-color: var(--accent); }
 .llm-pt-hint { margin-top: 6px; font-size: 11px; color: var(--muted); }
 .llm-pt-hint code { background: rgba(255, 255, 255, .08); border-radius: 4px; padding: 1px 5px; font-size: 11px; }

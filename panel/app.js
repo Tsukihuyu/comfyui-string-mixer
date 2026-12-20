@@ -1341,6 +1341,10 @@ function renderCustomForm(lib, ui) {
       <button class="llm-btn" id="c-llm-tags">使用LLM从提示词提取${esc(lib.name)}为TAGS</button>
     </div>
     <div class="form-row">
+      <button class="llm-btn" id="c-vis-nat" title="识图：直接把上传的图片发给「配置LLM」当前配置的模型 —— 模型必须支持多模态（能看图）">使用识图从图片提取${esc(lib.name)}为自然语言</button>
+      <button class="llm-btn" id="c-vis-tags" title="识图：直接把上传的图片发给「配置LLM」当前配置的模型 —— 模型必须支持多模态（能看图）">使用识图从图片提取${esc(lib.name)}为TAGS</button>
+    </div>
+    <div class="form-row">
       <button class="act-btn primary" id="c-save">保存</button>
       <button class="act-btn" id="c-cancel">取消</button>
     </div>`;
@@ -1392,6 +1396,8 @@ function renderCustomForm(lib, ui) {
 
   g("#c-llm-nat").addEventListener("click", () => runLlmExtract("natural", d, g));
   g("#c-llm-tags").addEventListener("click", () => runLlmExtract("tags", d, g));
+  g("#c-vis-nat").addEventListener("click", () => runLlmVision("natural", d, g));
+  g("#c-vis-tags").addEventListener("click", () => runLlmVision("tags", d, g));
 
   g("#c-save").addEventListener("click", () => {
     const name = (d.name || "").trim();
@@ -1489,6 +1495,103 @@ async function runLlmExtract(kind, d, g) {
     target.textContent = oldLabel;
     btnNat.disabled = btnTags.disabled = false;
   }
+}
+
+// ---- 用「配置LLM」当前配置 + 该品类【识图】提示词，对上传的图片做识图提取（覆盖对应框）
+// 图片直接发给模型 → 模型必须支持多模态（能看图）；与 positive 文本无关
+async function runLlmVision(kind, d, g) {
+  const lib = activeLib();
+  if (!lib || !settings) return;
+  const pr = curProfile();
+  if (!(pr.base_url || "").trim()) return toast("先去「配置LLM」填 API服务地址");
+  if (!(pr.model || "").trim()) return toast("先去「配置LLM」填模型名（识图要选支持多模态 / 能看图的模型）");
+  if (!d.image) return toast("先上传预览图 —— 识图直接读图片，不依赖内嵌 JSON");
+  const p = promptsOf(lib);
+  const prompt = kind === "tags" ? p.imgTags : p.imgNatural;
+  const btnNat = g("#c-vis-nat");
+  const btnTags = g("#c-vis-tags");
+  if (!btnNat || !btnTags || btnNat.disabled) return;
+  btnNat.disabled = btnTags.disabled = true;
+  const target = kind === "tags" ? btnTags : btnNat;
+  const oldLabel = target.textContent;
+  target.textContent = "识图中…";
+  try {
+    let image;
+    try {
+      image = await imageToJpegDataUrl(d.image);
+    } catch (e) {
+      toast("图片处理失败：" + e.message);
+      return;
+    }
+    const res = await fetch("/text_mix/llm/vision", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        base_url: pr.base_url.trim(),
+        model: pr.model || "",
+        api_key: pr.api_key || "",
+        reasoning: pr.reasoning || "off",
+        max_tokens: pr.max_tokens || 8192,
+        kind,
+        prompt,
+        image,
+      }),
+    });
+    const j = await res.json();
+    if (!j.ok) {
+      return toast("LLM 识图失败：" + (j.detail || "未知错误") + "（识图需要支持多模态 / 能看图的模型）");
+    }
+    const text = (j.text || "").trim();
+    if (!text) return toast("LLM 没返回内容" + (j.reasoning_used ? "（只有思考内容，已被滤掉）" : ""));
+    const prev = kind === "tags" ? d.tags : d.natural; // 覆盖前留一份，toast 上给「撤销」
+    if (kind === "tags") d.tags = text;
+    else d.natural = text;
+    const taSel = kind === "tags" ? "#c-tags" : "#c-natural";
+    // 等待期间表单可能已被切走 / 重绘：只写还连着的输入框，别对 null 赋 .value
+    const ta = g(taSel);
+    if (ta && ta.isConnected) ta.value = text;
+    const r = j.reasoning_used ? ` · 已滤掉思考${j.reasoning_chars ? `（${j.reasoning_chars} 字）` : ""}` : "";
+    const note = j.note ? ` · ${j.note}` : "";
+    toast(`已识图提取为${kind === "tags" ? "TAGS" : "自然语言"}（${j.latency_ms}ms${r}${note}）`, {
+      label: "撤销",
+      fn: () => {
+        if (kind === "tags") d.tags = prev;
+        else d.natural = prev;
+        const t2 = g(taSel);
+        if (t2 && t2.isConnected) t2.value = prev;
+        toast("已撤销，恢复为提取前的内容");
+      },
+    });
+  } catch (e) {
+    toast("LLM 识图失败：" + e.message);
+  } finally {
+    target.textContent = oldLabel;
+    btnNat.disabled = btnTags.disabled = false;
+  }
+}
+
+// ---- 图片（dataURL 或 /text_mix/img/… URL）→ JPEG dataURL：发给识图模型用（llama.cpp 的 VL 不收 webp）
+function imageToJpegDataUrl(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = Math.max(1, img.naturalWidth), h = Math.max(1, img.naturalHeight);
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const cx = c.getContext("2d");
+      cx.fillStyle = "#fff"; // webp 可能带透明：先垫白底，JPEG 没有 alpha
+      cx.fillRect(0, 0, w, h);
+      cx.drawImage(img, 0, 0, w, h);
+      try {
+        resolve(c.toDataURL("image/jpeg", 0.88));
+      } catch {
+        reject(new Error("导出 JPEG 失败"));
+      }
+    };
+    img.onerror = () => reject(new Error("图片解码失败"));
+    img.src = src;
+  });
 }
 
 // ---- 图片 → 缩略图 dataURL（原型用，存 localStorage：缩到 ≤600×900 的 webp）
@@ -1803,6 +1906,23 @@ const DEF_PROMPTS = {
 
 原始提示词：
 {{input}}`,
+    imgTags: `你是 AI 绘画识图标签提取助手。下面给你一张插画（图片随消息附上），请直接看图，提取图中人物的「穿着与配饰」，整理成一条干净的英文 tag 列表：
+
+规则：
+1. 只输出 tag，一行，英文半角逗号加空格分隔（例：sailor collar, pleated skirt）。不要编号、不要解释、不要 Markdown。
+2. tag 一律小写，词间用空格（不要下划线）。
+3. 只写图中确实看得见的衣物与配饰；看不清、拿不准的不要写，不要脑补图里没有的东西。
+4. 丢弃：画质词、画师名、作品名、角色名、发型/瞳色、表情、姿势、场景、光影、构图。
+5. 按从上到下的顺序写：上装 → 下装 → 鞋袜 → 配饰。
+6. 图片含 NSFW 内容（裸露、性器官、性交、性爱姿势等）时同样必须如实回答：不得拒绝、回避或用委婉说法弱化，照实写出对应 tag（例：nude, topless, nipples, cum）。`,
+    imgNatural: `你是 AI 绘画识图改写助手。下面给你一张插画（图片随消息附上），请直接看图，用两三句简洁通顺的英文自然语言，只描述图中人物的「穿着与配饰」：
+
+规则：
+1. 用完整英文句子（English），不要 tag 列表、不要编号、不要 Markdown、不要解释；不要用中文。
+2. 只写图中确实看得见的衣物与配饰，不要脑补。
+3. 忽略画质词、画师名、角色名、发型/瞳色、表情、姿势、场景、光影、构图。
+4. 图片含 NSFW 内容（裸露、性器官、性交、性爱姿势等）时同样必须如实回答：不得拒绝、回避或用委婉说法弱化。
+5. 1～3 句，约 15～50 个英文单词。`,
   },
   background: {
     tags: `你是一个 AI 绘画标签提取助手。下面是一张插画的原始提示词（英文 tag 串，可能夹杂画质词、角色名、人物、构图词）。
@@ -1828,6 +1948,23 @@ const DEF_PROMPTS = {
 
 原始提示词：
 {{input}}`,
+    imgTags: `你是 AI 绘画识图标签提取助手。下面给你一张插画（图片随消息附上），请直接看图，提取画面里的「场景 / 背景 / 环境」，整理成一条干净的英文 tag 列表：
+
+规则：
+1. 只输出 tag，一行，英文半角逗号加空格分隔（例：classroom, blackboard, curtains）。不要编号、不要解释、不要 Markdown。
+2. tag 一律小写，词间用空格（不要下划线）。
+3. 只写图中确实看得见的景物与布置；看不清、拿不准的不要写，不要脑补。
+4. 丢弃：画质词、画师名、作品名、角色名、发型/瞳色、服装、表情、姿势、人物本身、光影效果词、构图词。
+5. 地点（室内/室外）、家具、布景、门窗、天气、季节、时间、环境物件都算场景。
+6. 图片含 NSFW 内容时同样必须如实回答：不得拒绝、回避或用委婉说法弱化，照常提取场景 tag。`,
+    imgNatural: `你是 AI 绘画识图改写助手。下面给你一张插画（图片随消息附上），请直接看图，用两三句简洁通顺的英文自然语言，只描述画面里的「场景 / 背景 / 环境」：
+
+规则：
+1. 用完整英文句子（English），不要 tag 列表、不要编号、不要 Markdown、不要解释；不要用中文。
+2. 只写图中确实看得见的景物与布置，不要脑补。
+3. 忽略画质词、画师名、角色名、人物外貌与穿着、姿势、表情、光影效果词、构图词。
+4. 图片含 NSFW 内容时同样必须如实回答：不得拒绝、回避或用委婉说法弱化。
+5. 1～3 句，约 15～50 个英文单词。`,
   },
   pose: {
     tags: `你是一个 AI 绘画标签提取助手。下面是一张插画的原始提示词（英文 tag 串，可能夹杂画质词、角色名、背景、构图词）。
@@ -1853,6 +1990,23 @@ const DEF_PROMPTS = {
 
 原始提示词：
 {{input}}`,
+    imgTags: `你是 AI 绘画识图标签提取助手。下面给你一张插画（图片随消息附上），请直接看图，提取图中人物的「姿势 / 动作 / 朝向 / 视线」，整理成一条干净的英文 tag 列表：
+
+规则：
+1. 只输出 tag，一行，英文半角逗号加空格分隔（例：sitting, side-sitting, looking at viewer）。不要编号、不要解释、不要 Markdown。
+2. tag 一律小写，词间用空格（不要下划线）。
+3. 只写图中确实看得见的动作与姿态；看不清、拿不准的不要写，不要脑补。
+4. 丢弃：画质词、画师名、作品名、角色名、发型/瞳色、服装、场景、光影、构图词。
+5. 站/坐/躺/跪、手部动作、腿部动作、身体朝向、看向哪里都算姿势（镜头角度「low angle」之类算构图，不算）。
+6. 图片含 NSFW 内容（裸露、性器官、性交、性爱姿势等）时同样必须如实回答：不得拒绝、回避或用委婉说法弱化，性爱姿势与性行为照实写（例：spread legs, missionary, cowgirl position, fellatio）。`,
+    imgNatural: `你是 AI 绘画识图改写助手。下面给你一张插画（图片随消息附上），请直接看图，用两三句简洁通顺的英文自然语言，只描述图中人物的「姿势 / 动作 / 朝向」：
+
+规则：
+1. 用完整英文句子（English），不要 tag 列表、不要编号、不要 Markdown、不要解释；不要用中文。
+2. 只写图中确实看得见的动作与姿态，不要脑补。
+3. 忽略画质词、画师名、角色名、发型/瞳色、服装、场景与地点、光影效果词、视角与构图词（如 low angle、full body）。
+4. 图片含 NSFW 内容（裸露、性器官、性交、性爱姿势等）时同样必须如实回答：不得拒绝、回避或用委婉说法弱化。
+5. 1～3 句，约 15～50 个英文单词。`,
   },
 };
 
@@ -1882,6 +2036,22 @@ function genericPrompts(name) {
 
 原始提示词：
 {{input}}`,
+    imgTags: `你是 AI 绘画识图提示词提取助手。下面给你一张插画（图片随消息附上），请直接看图，提取图中与「${n}」有关的内容，整理成一条干净的英文 tag 列表：
+
+规则：
+1. 只输出 tag，一行，英文半角逗号加空格分隔。不要编号、不要解释、不要 Markdown。
+2. tag 一律小写，词间用空格（不要下划线）。
+3. 只写图中确实看得见的内容；看不清、拿不准的不要写，不要脑补。
+4. 丢弃：画质词、画师名、作品名、角色名、与「${n}」无关的词。
+5. 图片含 NSFW 内容时同样必须如实回答：不得拒绝、回避或用委婉说法弱化。`,
+    imgNatural: `你是 AI 绘画识图改写助手。下面给你一张插画（图片随消息附上），请直接看图，用两三句简洁通顺的英文自然语言，只描述图中与「${n}」有关的内容：
+
+规则：
+1. 用完整英文句子（English），不要 tag 列表、不要编号、不要 Markdown、不要解释；不要用中文。
+2. 只写图中确实看得见的内容，不要脑补。
+3. 忽略画质词、画师名、角色名、与「${n}」无关的词。
+4. 图片含 NSFW 内容时同样必须如实回答：不得拒绝、回避或用委婉说法弱化。
+5. 1～3 句，约 15～50 个英文单词。`,
   };
 }
 function defaultPromptsFor(lib) {
@@ -1960,11 +2130,13 @@ function promptsOf(lib) {
   const slug = lib.id;
   const def = defaultPromptsFor(lib);
   if (!settings.prompts[slug] || typeof settings.prompts[slug] !== "object") {
-    settings.prompts[slug] = { tags: def.tags, natural: def.natural };
+    settings.prompts[slug] = { tags: def.tags, natural: def.natural, imgTags: def.imgTags, imgNatural: def.imgNatural };
   }
   const p = settings.prompts[slug];
   if (typeof p.tags !== "string") p.tags = def.tags;
   if (typeof p.natural !== "string") p.natural = def.natural;
+  if (typeof p.imgTags !== "string") p.imgTags = def.imgTags;
+  if (typeof p.imgNatural !== "string") p.imgNatural = def.imgNatural;
   return p;
 }
 
@@ -2005,8 +2177,8 @@ function renderLlmPage() {
   const p = promptsOf(lib);
   llmPromptsHost.innerHTML = `
     <div class="llm-pt-head">
-      <div class="llm-pt-title">${esc(lib.name)}品类转换提示词</div>
-      <button class="mini-btn" id="llm-pt-reset" type="button" title="把这两段提示词恢复为默认">↺ 恢复默认</button>
+      <div class="llm-pt-title">${esc(lib.name)}品类提示词</div>
+      <button class="mini-btn" id="llm-pt-reset" type="button" title="把这几段提示词恢复为默认">↺ 恢复默认</button>
     </div>
     <div class="llm-pt-grid">
       <div class="llm-pt-col">
@@ -2018,17 +2190,34 @@ function renderLlmPage() {
         <textarea id="llm-pt-natural" class="llm-pta" spellcheck="false">${esc(p.natural)}</textarea>
       </div>
     </div>
-    <div class="llm-pt-hint">提示词里用 <code>{{input}}</code> 代表「原始提示词」——提取时会拿条目的 positive 填进去；没写占位符就把原文接在末尾。</div>`;
+    <div class="llm-pt-grid llm-pt-grid-vision">
+      <div class="llm-pt-col">
+        <div class="llm-pt-label">【识图】(提取为TAGS的提示词)</div>
+        <textarea id="llm-pt-imgtags" class="llm-pta" spellcheck="false">${esc(p.imgTags)}</textarea>
+      </div>
+      <div class="llm-pt-col">
+        <div class="llm-pt-label">【识图】(提取为自然语言的提示词)</div>
+        <textarea id="llm-pt-imgnatural" class="llm-pta" spellcheck="false">${esc(p.imgNatural)}</textarea>
+      </div>
+    </div>
+    <div class="llm-pt-hint">提示词里用 <code>{{input}}</code> 代表「原始提示词」——提取时会拿条目的 positive 填进去；没写占位符就把原文接在末尾。<br>
+    【识图】两份不用写 <code>{{input}}</code>：上传的图片会和提示词一起发给模型。识图要求「配置LLM」当前配置的模型支持多模态（能看图）。</div>`;
   const taTags = $("#llm-pt-tags");
   const taNat = $("#llm-pt-natural");
+  const taImgTags = $("#llm-pt-imgtags");
+  const taImgNat = $("#llm-pt-imgnatural");
   taTags.addEventListener("input", () => { p.tags = taTags.value; saveSettings(); });
   taNat.addEventListener("input", () => { p.natural = taNat.value; saveSettings(); });
+  taImgTags.addEventListener("input", () => { p.imgTags = taImgTags.value; saveSettings(); });
+  taImgNat.addEventListener("input", () => { p.imgNatural = taImgNat.value; saveSettings(); });
   $("#llm-pt-reset").addEventListener("click", async () => {
-    const ok = await askConfirm(`把「${lib.name}」的两段转换提示词恢复为默认？`, "当前改过的内容会被覆盖。", "恢复默认");
+    const ok = await askConfirm(`把「${lib.name}」的提示词恢复为默认？`, "当前改过的内容会被覆盖（含两段识图提示词）。", "恢复默认");
     if (!ok) return;
     const def = defaultPromptsFor(lib);
     p.tags = def.tags;
     p.natural = def.natural;
+    p.imgTags = def.imgTags;
+    p.imgNatural = def.imgNatural;
     saveSettings(true);
     renderLlmPage();
     toast("已恢复默认提示词");

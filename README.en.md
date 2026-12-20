@@ -24,6 +24,12 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 
 ## Changelog
 
+### 3.1.0 — image extraction: no embedded JSON needed
+
+- **Vision buttons**: the new/edit entry form gains a row — `使用识图从图片提取<品类>为自然语言` / `…为TAGS` — which sends the uploaded preview image straight to the model in the active 「配置LLM」 profile (**must be multimodal / able to see images**) and writes the result into the matching box (undoable); clicking without an image asks you to upload one first.
+- **Two 【识图】 prompts per category**: below the two conversion prompts on the 「配置LLM」 page there are now two vision prompts (no `{{input}}` needed — the image travels with the message); defaults for 服装 / 背景与环境 / 姿势 plus the generic template, editable, and `↺ 恢复默认` restores all four. The defaults instruct the model to answer NSFW content truthfully (no refusing, no downplaying).
+- Backend route `/text_mix/llm/vision` (prompt + image data URL → OpenAI multimodal format; same think-stripping / cleaning / empty-content retry as extract).
+
 ### 3.0.1 — the classic text mixers are back
 
 - **New `StringMixerClassic` / `StringMixerClassic5` / `StringMixerClassic7`** (display name `🧵 文本混合 3/5/7 Classic`): the old plain-widget flavour — toggle boxes + separator only, no panel, no external input. Coexists with the new panel-enabled `StringMixer` 3/5/7 — use whichever you prefer.
@@ -241,6 +247,7 @@ A complete prompt carries quality words, subject, outfit, environment and lighti
 - **Two real libraries — artists and characters**: 42,197 artists (Anima Style Gallery index) + 8,000 characters (AnimaDex / official tags). Instant search, sort by post count, character filters by gender / hair colour / hair length / eye colour / series; sample images, ★ favourites, 40 per page. Selecting a card fills the right-hand detail — `插入到光标后 / 复制 / 替换` — and writes back into this box live.
 - **Custom category libraries**: `服装 / 背景与环境 / 姿势` come pre-seeded, `＋` creates your own (props, styles… anything). Each entry has name / TAGS / natural language / raw positive prompt fields: upload a preview image (auto-converted to webp), 「尝试读取图片提示词」 pulls the positive prompt embedded in a PNG, TAGS become tickable chips.
 - **One-click LLM extraction**: `使用LLM从提示词提取为 TAGS / 自然语言` — every category has its own conversion prompt (clothing / background / pose defaults, editable, resettable); TAGS come out as one clean line, natural language as English sentences; every result has an Undo.
+- **Vision extraction**: no embedded JSON? No problem — `使用识图从图片提取<品类>为自然语言 / 为TAGS` sends the uploaded preview image straight to the model in the active 「配置LLM」 profile (**must be multimodal / able to see images**). Every category also has two 【识图】 prompts (defaults included, editable, resettable); results land in the matching box with an Undo.
 
 ![LLM configuration](docs/images/16-text-mix-panel-llm.png)
 
