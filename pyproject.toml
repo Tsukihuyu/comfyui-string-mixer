@@ -1,7 +1,7 @@
 [project]
 name = "comfyui-string-mixer"
 version = "3.1.0"
-description = "ComfyUI 的提示词工作台：拆词（逐词开 / 关、临时开关、调权重、换顺序）、排序、移动、多格文本合并；从内置的 42,197 位画师 / 8,000 位角色 / 自建品类库（服装·背景·姿势…）里搜索筛选挑词——插入、替换、复制；拦截上游文本改用手写，或把上游每轮的新词一段段攒起来；清洗乱括号、重复词、多余空格；让 LLM 从原始提示词或上传的图片里提取 TAGS / 自然语言、对话式改写当前提示词；另有可视化相机语言、规则书写词、提示词文件。A prompt workbench for ComfyUI: split a prompt into chips (toggle each on/off, temporary switches, weights, reorder, sort), merge several boxes of text; search and pick words from a built-in library of 42,197 artists / 8,000 characters / custom categories to insert, replace or copy; intercept upstream text for hand edits or accumulate each new round of upstream words; clean stray brackets, duplicates and extra spaces; have an LLM extract TAGS / natural language from a prompt or an uploaded image and rewrite your prompt conversationally; plus a visual camera-language rig, rulebook-driven prompt writing and prompt files."
+description = "ComfyUI 提示词工作台：拆词——逐词开/关（临时开关）、调权重、换顺序、排序移动；多格文本合并；从 42,197 位画师、8,000 位角色和自建品类库里挑词，插入、替换、复制；拦截上游文本或把上游每轮新词攒起来；清洗乱括号、重复词、多余空格；LLM 从提示词或图片提取 TAGS / 自然语言、对话式改词。另有相机语言、规则书写词、提示词文件。A prompt workbench for ComfyUI: split a prompt into chips (toggle each on/off, weights, reorder, sort), merge text boxes, pick words from 42,197 artists / 8,000 characters / custom categories (insert, replace, copy), intercept upstream text or accumulate each new round of upstream words, clean stray brackets / duplicates / extra spaces, extract TAGS or natural language from a prompt or image with an LLM and rewrite your prompt conversationally; plus camera language, rulebook writing and prompt files."
 license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = []
