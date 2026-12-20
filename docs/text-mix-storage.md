@@ -95,6 +95,7 @@ prompt-workshop/
 | POST | `/text_mix/llm/test` | 连通测试：GET /models + 必发 1-token chat（带思考档位） |
 | POST | `/text_mix/llm/extract` | 条目表单的「用LLM提取为 TAGS / 自然语言」 |
 | POST | `/text_mix/llm/vision` | 条目表单的「使用识图从图片提取为 TAGS / 自然语言」（识图提示词 + 图片 data URL → 多模态模型） |
+| POST | `/text_mix/llm/name` | 条目名字留空时自动起名（刚提取出的文字 → 中文名，≤10 字、无标点） |
 | POST | `/text_mix/llm/edit` | LLM提示词编辑器（system + 当前提示词 + 新需求 → 三段解析） |
 
 ## 前端怎么调它

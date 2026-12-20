@@ -1332,7 +1332,7 @@ function renderCustomForm(lib, ui) {
       <button class="form-btn" id="c-upload">上传预览图……</button>
       <button class="form-btn" id="c-read" title="读图片里内嵌的 JSON / 参数，提取 positive 提示词">尝试读取图片提示词</button>
     </div>
-    <div class="form-field"><label for="c-name">服装名</label><input id="c-name" type="text" value="${esc(d.name)}" placeholder="例如：奶油白水手服 + 格纹短裙"></div>
+    <div class="form-field"><label for="c-name">服装名</label><input id="c-name" type="text" value="${esc(d.name)}" placeholder="例如：奶油白水手服 + 格纹短裙（留空时，用 LLM 提取会自动取名）"></div>
     <div class="form-field"><label for="c-tags">TAGS格式</label><textarea id="c-tags" rows="2" placeholder="逗号分隔，例如：serafuku, sailor collar, pleated skirt">${esc(d.tags)}</textarea></div>
     <div class="form-field"><label for="c-natural">自然语言格式</label><textarea id="c-natural" rows="2" placeholder="例如：她穿着奶油白的水手服上衣和棕色格纹百褶短裙……">${esc(d.natural)}</textarea></div>
     <div class="form-field"><label for="c-pos">原始提示词（positive）</label><textarea id="c-pos" rows="3" placeholder="如果图片有 json 且能提取 positive 就提取到这里；不论是否能提取，这都是一个可以输入和编辑的文本框">${esc(d.positive)}</textarea></div>
@@ -1430,6 +1430,36 @@ function renderCustomForm(lib, ui) {
   });
 }
 
+// ---- 名字栏留空时：用刚提取出的文字让 LLM 起一个中文名（≤10 字、无标点）
+//   返回 {name}（已填进 d.name / #c-name）| {name:"", failed:true}（取名失败，可手填）| {name:"", failed:false}（没动：名字已有）
+async function autoNameEntry(d, g, pr, text) {
+  if ((d.name || "").trim()) return { name: "", failed: false };
+  try {
+    const res = await fetch("/text_mix/llm/name", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        base_url: pr.base_url.trim(),
+        model: pr.model || "",
+        api_key: pr.api_key || "",
+        reasoning: pr.reasoning || "off",
+        max_tokens: pr.max_tokens || 8192,
+        text,
+      }),
+    });
+    const j = await res.json();
+    if (!j.ok || !j.name) return { name: "", failed: true };
+    // 等待期间用户自己填了名字 → 不覆盖
+    if ((d.name || "").trim()) return { name: "", failed: false };
+    d.name = j.name;
+    const inp = g("#c-name");
+    if (inp && inp.isConnected) inp.value = j.name;
+    return { name: j.name, failed: false };
+  } catch {
+    return { name: "", failed: true };
+  }
+}
+
 // ---- 用「配置LLM」当前配置 + 该品类模板，对「原始提示词」做 LLM 提取（覆盖对应框）
 async function runLlmExtract(kind, d, g) {
   const lib = activeLib();
@@ -1477,15 +1507,23 @@ async function runLlmExtract(kind, d, g) {
     // 等待期间表单可能已被切走 / 重绘：只写还连着的输入框，别对 null 赋 .value
     const ta = g(taSel);
     if (ta && ta.isConnected) ta.value = text;
+    // 名字还空着 → 用刚提取出的文字自动取名（已有名字 / 等待期间用户自己填了 → 不动）
+    const an = await autoNameEntry(d, g, pr, text);
     const r = j.reasoning_used ? ` · 已滤掉思考${j.reasoning_chars ? `（${j.reasoning_chars} 字）` : ""}` : "";
     const note = j.note ? ` · ${j.note}` : "";
-    toast(`已提取为${kind === "tags" ? "TAGS" : "自然语言"}（${j.latency_ms}ms${r}${note}）`, {
+    const nameNote = an.name ? ` · 已自动取名：${an.name}` : an.failed ? " · 自动取名失败（可手填）" : "";
+    toast(`已提取为${kind === "tags" ? "TAGS" : "自然语言"}（${j.latency_ms}ms${r}${note}）${nameNote}`, {
       label: "撤销",
       fn: () => {
         if (kind === "tags") d.tags = prev;
         else d.natural = prev;
         const t2 = g(taSel);
         if (t2 && t2.isConnected) t2.value = prev;
+        if (an.name) { // 自动取的名字也一起清回空
+          d.name = "";
+          const n2 = g("#c-name");
+          if (n2 && n2.isConnected) n2.value = "";
+        }
         toast("已撤销，恢复为提取前的内容");
       },
     });
@@ -1550,15 +1588,23 @@ async function runLlmVision(kind, d, g) {
     // 等待期间表单可能已被切走 / 重绘：只写还连着的输入框，别对 null 赋 .value
     const ta = g(taSel);
     if (ta && ta.isConnected) ta.value = text;
+    // 名字还空着 → 用刚提取出的文字自动取名（已有名字 / 等待期间用户自己填了 → 不动）
+    const an = await autoNameEntry(d, g, pr, text);
     const r = j.reasoning_used ? ` · 已滤掉思考${j.reasoning_chars ? `（${j.reasoning_chars} 字）` : ""}` : "";
     const note = j.note ? ` · ${j.note}` : "";
-    toast(`已识图提取为${kind === "tags" ? "TAGS" : "自然语言"}（${j.latency_ms}ms${r}${note}）`, {
+    const nameNote = an.name ? ` · 已自动取名：${an.name}` : an.failed ? " · 自动取名失败（可手填）" : "";
+    toast(`已识图提取为${kind === "tags" ? "TAGS" : "自然语言"}（${j.latency_ms}ms${r}${note}）${nameNote}`, {
       label: "撤销",
       fn: () => {
         if (kind === "tags") d.tags = prev;
         else d.natural = prev;
         const t2 = g(taSel);
         if (t2 && t2.isConnected) t2.value = prev;
+        if (an.name) { // 自动取的名字也一起清回空
+          d.name = "";
+          const n2 = g("#c-name");
+          if (n2 && n2.isConnected) n2.value = "";
+        }
         toast("已撤销，恢复为提取前的内容");
       },
     });

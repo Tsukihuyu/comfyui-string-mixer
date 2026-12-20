@@ -29,6 +29,7 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 - **Vision buttons**: the new/edit entry form gains a row — `使用识图从图片提取<品类>为自然语言` / `…为TAGS` — which sends the uploaded preview image straight to the model in the active 「配置LLM」 profile (**must be multimodal / able to see images**) and writes the result into the matching box (undoable); clicking without an image asks you to upload one first.
 - **Two 【识图】 prompts per category**: below the two conversion prompts on the 「配置LLM」 page there are now two vision prompts (no `{{input}}` needed — the image travels with the message); defaults for 服装 / 背景与环境 / 姿势 plus the generic template, editable, and `↺ 恢复默认` restores all four. The defaults instruct the model to answer NSFW content truthfully (no refusing, no downplaying).
 - Backend route `/text_mix/llm/vision` (prompt + image data URL → OpenAI multimodal format; same think-stripping / cleaning / empty-content retry as extract).
+- **Auto-naming**: when the name field is empty, a successful LLM extraction (text or vision, TAGS or natural language) also generates a Chinese name (≤10 characters, no punctuation, plain with a touch of imagery) and fills it in; an existing name is left untouched; Undo clears the auto name as well. Backend route `/text_mix/llm/name`.
 
 ### 3.0.1 — the classic text mixers are back
 

@@ -582,6 +582,88 @@ def llm_vision(payload):
     return out
 
 
+NAME_PROMPT = """下面是一条 AI 绘画条目的内容（英文 tag 串或英文句子）。请给它起一个中文名字：
+
+1. 不超过 10 个字，不含任何标点、空格。
+2. 直白易懂，一看就知道说的是什么；又带一点画面感、好记（可以带色彩词）。
+3. 只输出名字本身，不要引号、解释或 Markdown（例：奶油白水手服）。
+
+内容：
+"""
+
+
+def clean_name(raw):
+    """把模型的回答清成「名字」：去围栏行、取第一行、去「名字：」前缀、去空白与标点，截到 10 个字。"""
+    t = "\n".join(ln for ln in (raw or "").splitlines() if not ln.strip().startswith("```"))
+    lines = [ln.strip() for ln in t.splitlines() if ln.strip()]
+    t = lines[0] if lines else ""
+    t = re.sub(r"^(?:名字|名称|条目名|条目名称|名字建议|name)\s*[:：]\s*", "", t, flags=re.I).strip()
+    t = re.sub(r"[\s\W_]+", "", t, flags=re.UNICODE)
+    return t[:10]
+
+
+def llm_name(payload):
+    """条目自动取名：刚提取出的文字 → 当前配置的模型 → 中文名（≤10 字，无标点）。"""
+    base = (payload.get("base_url") or "").strip().rstrip("/")
+    model = (payload.get("model") or "").strip()
+    key = payload.get("api_key") or ""
+    level = payload.get("reasoning") or "off"
+    inp = (payload.get("text") or "").strip()
+    try:
+        max_tokens = int(payload.get("max_tokens") or 8192)
+    except Exception:
+        max_tokens = 8192
+    if not base:
+        return {"ok": False, "detail": "没填 API服务地址"}
+    if not base.lower().startswith(("http://", "https://")):
+        return {"ok": False, "detail": "API服务地址要以 http:// 或 https:// 开头"}
+    if not model:
+        return {"ok": False, "detail": "没填模型名"}
+    if not inp:
+        return {"ok": False, "detail": "没有可用来取名的文字"}
+    full = NAME_PROMPT + inp
+    t0 = time.time()
+    note = ""
+    msg = None
+    content = ""
+    name = ""
+    j = None
+    for _attempt in range(2):
+        try:
+            j, _used_level, note2 = _chat_with_fallback(base, model, key, [{"role": "user", "content": full}], level, max_tokens)
+        except RuntimeError as e:
+            return {"ok": False, "detail": str(e)}
+        if note2:
+            note = note2
+        try:
+            msg = j["choices"][0]["message"]
+        except Exception:
+            return {"ok": False, "detail": "返回体里没有 choices[0].message"}
+        content = msg.get("content") or ""
+        name = clean_name(strip_think(content))
+        if name:
+            break
+        # 空内容：多半是思考把 max_tokens 吃光了 → 翻倍再试一次
+        max_tokens *= 2
+    if not name:
+        return {"ok": False, "detail": "模型没返回可用的名字"}
+    dt = int((time.time() - t0) * 1000)
+    rc_field = (msg or {}).get("reasoning_content") or (msg or {}).get("reasoning") or ""
+    reasoning_chars = len(rc_field) if rc_field else max(0, len(content.strip()) - len(strip_think(content)))
+    usage = (j or {}).get("usage") or {}
+    out = {
+        "ok": True,
+        "name": name,
+        "latency_ms": dt,
+        "reasoning_used": bool(reasoning_chars),
+        "reasoning_chars": reasoning_chars,
+        "usage": {"prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": usage.get("completion_tokens")},
+    }
+    if note:
+        out["note"] = note
+    return out
+
+
 def parse_editor_sections(raw):
     """把「LLM提示词编辑器」的回答切成 中文版 / 英文版 / 修改说明 三段（认 【中文版】、**中文版**、## 中文版、中文版： 等写法）。"""
     t = "\n".join(ln for ln in (raw or "").splitlines() if not ln.strip().startswith("```"))
@@ -736,7 +818,7 @@ if PromptServer is not None:
     @_routes.post("/text_mix/llm/{action}")
     async def _text_mix_llm(request):
         action = request.match_info.get("action", "")
-        fn = {"test": llm_test, "extract": llm_extract, "edit": llm_edit, "vision": llm_vision}.get(action)
+        fn = {"test": llm_test, "extract": llm_extract, "edit": llm_edit, "vision": llm_vision, "name": llm_name}.get(action)
         if fn is None:
             raise web.HTTPNotFound()
         try:

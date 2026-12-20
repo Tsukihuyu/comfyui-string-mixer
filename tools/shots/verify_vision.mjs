@@ -65,11 +65,18 @@ const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
 let seq = 0; const pending = new Map(); const errors = [];
 const visionBodies = [];
+const nameBodies = [];
 ws.onmessage = (ev) => {
   const msg = JSON.parse(ev.data);
   if (msg.method === "Runtime.exceptionThrown") errors.push(String(msg.params.exceptionDetails?.exception?.description || JSON.stringify(msg.params.exceptionDetails)).slice(0, 300));
   if (msg.method === "Network.requestWillBeSent") {
     const rq = msg.params.request || {};
+    if (rq.url && rq.url.includes("/text_mix/llm/name") && rq.postData) {
+      try {
+        const b = JSON.parse(rq.postData);
+        nameBodies.push({ keys: Object.keys(b).sort(), textLen: (b.text || "").length, textHead: (b.text || "").slice(0, 60), model: b.model });
+      } catch {}
+    }
     if (rq.url && rq.url.includes("/text_mix/llm/vision") && rq.postData) {
       try {
         const b = JSON.parse(rq.postData);
@@ -243,46 +250,73 @@ return {
   console.log("skipped 4_upload");
 }
 
-// ---------------------------------------------------------------- 5. 识图 → TAGS（真发 x1-proxy 的 Qwen4）
+// ---------------------------------------------------------------- 5. 识图 → TAGS（真发 x1-proxy 的 Qwen4）→ 名字栏留空 → 自动取名
 await run("5_vision_tags", `
 const cd = __fd();
 const t0 = Date.now();
 cd.querySelector("#c-vis-tags").click();
 const got = await __until(() => (cd.querySelector("#c-tags")?.value || "").length > 0, 300000, 500);
+const named = await __until(() => (cd.querySelector("#c-name")?.value || "").length > 0, 120000, 300);
 return {
   got: !!got,
+  named: !!named,
   ms: Date.now() - t0,
   tags: cd.querySelector("#c-tags").value,
+  name: cd.querySelector("#c-name").value,
   toast: cd.querySelector("#toast").textContent,
-  btnDisabledDuring: cd.querySelector("#c-vis-tags").disabled,
 };
 `);
 await shot("vision-03-tags.png");
 
-// ---------------------------------------------------------------- 5b. 撤销 toast → #c-tags 回到空
+// ---------------------------------------------------------------- 5b. 撤销 toast → #c-tags 回空，自动取的名字也清回空
 await run("5b_undo", `
 const cd = __fd();
 const act = cd.querySelector("#toast .toast-act");
 if (!act) return { hasUndo: false, toast: cd.querySelector("#toast").textContent };
 act.click();
 await __wait(300);
-return { hasUndo: true, tagsAfterUndo: cd.querySelector("#c-tags").value, toast: cd.querySelector("#toast").textContent };
+return { hasUndo: true, tagsAfterUndo: cd.querySelector("#c-tags").value, nameAfterUndo: cd.querySelector("#c-name").value, toast: cd.querySelector("#toast").textContent };
 `);
 
-// ---------------------------------------------------------------- 6. 识图 → 自然语言
+// ---------------------------------------------------------------- 6. 识图 → 自然语言 → 名字栏空 → 再次自动取名
 await run("6_vision_natural", `
 const cd = __fd();
 const t0 = Date.now();
 cd.querySelector("#c-vis-nat").click();
 const got = await __until(() => (cd.querySelector("#c-natural")?.value || "").length > 0, 300000, 500);
+const named = await __until(() => (cd.querySelector("#c-name")?.value || "").length > 0, 120000, 300);
 return {
   got: !!got,
+  named: !!named,
   ms: Date.now() - t0,
   natural: cd.querySelector("#c-natural").value,
+  name: cd.querySelector("#c-name").value,
   toast: cd.querySelector("#toast").textContent,
 };
 `);
 await shot("vision-04-natural.png");
+
+// ---------------------------------------------------------------- 6b. 名字栏已有内容 → 再提取也不自动改名
+await run("6b_name_kept", `
+const cd = __fd();
+const before = cd.querySelector("#c-name").value;
+const old = cd.querySelector("#toast").textContent;
+cd.querySelector("#c-vis-tags").click();
+const done = await __until(() => { const t = cd.querySelector("#toast").textContent; return t !== old && t.includes("已识图提取为"); }, 300000, 300);
+return { done: !!done, nameBefore: before, nameAfter: cd.querySelector("#c-name").value, same: before === cd.querySelector("#c-name").value, toast: cd.querySelector("#toast").textContent };
+`);
+
+// ---------------------------------------------------------------- 6c. 文字版提取（LLM从提示词）同样触发自动取名
+await run("6c_text_extract_named", `
+const cd = __fd();
+const ni = cd.querySelector("#c-name");
+ni.value = ""; ni.dispatchEvent(new (__fw().Event)("input", { bubbles: true }));
+__fset("#c-pos", "1girl, sailor collar, brown plaid pleated skirt, classroom, standing");
+const old = cd.querySelector("#toast").textContent;
+cd.querySelector("#c-llm-tags").click();
+const done = await __until(() => { const t = cd.querySelector("#toast").textContent; return t !== old && t.includes("已提取为"); }, 300000, 300);
+return { done: !!done, name: cd.querySelector("#c-name").value, tags: cd.querySelector("#c-tags").value, toast: cd.querySelector("#toast").textContent };
+`);
 
 // ---------------------------------------------------------------- 7. 配置LLM 页：4 个提示词框 + 【识图】标签 + 多模态提醒
 await run("7_llm_page_prompts", `
@@ -346,6 +380,8 @@ return { dialog: true, restored: t.includes("NSFW") && !t.includes("APPEND-TEST"
 // ---------------------------------------------------------------- 8. 抓到的 /text_mix/llm/vision 请求体
 report.steps["8_network"] = visionBodies;
 console.log("✔ 8_network", JSON.stringify(visionBodies).slice(0, 800));
+report.steps["8b_name_network"] = nameBodies;
+console.log("✔ 8b_name_network", JSON.stringify(nameBodies).slice(0, 800));
 
 report.errors = errors.slice(0, 8);
 fs.writeFileSync(path.join(OUT, "vision_report.json"), JSON.stringify(report, null, 2));
