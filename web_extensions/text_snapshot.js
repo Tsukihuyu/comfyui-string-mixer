@@ -152,6 +152,19 @@ function ensureStyle() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Nodes 2.0（Vue 渲染）开关：框架把当前渲染器暴露在 LiteGraph.vueNodesMode
+function isVueNodes() {
+  return !!(typeof window !== "undefined" && window.LiteGraph && window.LiteGraph.vueNodesMode);
+}
+
+// Nodes 2.0：Vue 给 DOM 控件套的包裹 div 没有定高，内容的 min-content 会把行撑破 → 钉住它
+function pinWrap(wrap) {
+  if (!wrap || wrap.__tsPin) return;
+  wrap.__tsPin = 1;
+  wrap.style.minHeight = "0";
+  wrap.style.overflow = "hidden";
+}
+
 function textWidget(node) {
   return (node.widgets || []).find((w) => w && w.name === "text");
 }
@@ -660,7 +673,8 @@ function setupNode(node) {
   const upWidget = node.addDOMWidget("ts_up", "ts_up", upEl, { serialize: false });
   upWidget.serialize = false;
   // 框架会把 DOM 控件的外部高度算掉约 16px（内边距/间距），所以要多给 16 —— 同 PromptToggle。
-  upWidget.computeSize = (width) => [width ?? 280, UP_H + 16];
+  // Nodes 2.0 的行高就是 computeSize 本身，不需要那 16px
+  upWidget.computeSize = (width) => [width ?? 280, UP_H + (isVueNodes() ? 0 : 16)];
 
   // ---- 按钮 / 状态条
   const bar = document.createElement("div");
@@ -711,16 +725,23 @@ function setupNode(node) {
   st.clearBtn = clearBtn;
   st.waterBtn = waterBtn;
   st.status = status;
+  st.bar = bar;
 
   const domWidget = node.addDOMWidget("ts_bar", "ts_bar", bar, { serialize: false });
   // 这个前端版本按 widget.serialize 判断是否写进 widgets_values（不是 options.serialize），
   // 两个都置上，才不会在存档里多出一个空值把后面的控件位置挤歪。
   domWidget.serialize = false;
-  domWidget.computeSize = (width) => [width ?? 280, BAR_H + 16];
+  domWidget.computeSize = (width) => [width ?? 280, BAR_H + (isVueNodes() ? 0 : 16)];
 
   // 用户敲字 -> 立刻更新（空->开闸，有字->关闸）
   const w = textWidget(node);
   if (w) {
+    if (isVueNodes()) {
+      // Nodes 2.0：编辑框声明成可伸缩区（没有 computeSize 才会被当成 growable），
+      // 节点多出来的高度全归它；行高由 Vue 的节点体布局算，不用 layoutBox 去改
+      w.computeSize = undefined;
+      w.computeLayoutSize = () => ({ minWidth: 0, minHeight: TEXT_MIN });
+    }
     const cb = w.callback;
     w.callback = function (...args) {
       const r = cb?.apply(this, args);
@@ -794,6 +815,12 @@ function layoutBox(node) {
   const st = node.__ts;
   const w = textWidget(node);
   if (!st || !w || st.laying) return;
+  if (isVueNodes()) {
+    // Nodes 2.0：编辑框是可伸缩区，高度由 Vue 的节点体布局分配；只钉住 DOM 包裹层
+    pinWrap(st.upEl?.parentElement);
+    pinWrap(st.bar?.parentElement);
+    return;
+  }
   const H = node.size?.[1] || MIN_NODE_H;
   const text = Math.max(TEXT_MIN, Math.min(TEXT_MAX, H - FIXED_TOP));
   if (text === st.textH) return;
