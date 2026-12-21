@@ -51,6 +51,10 @@ const CSS = `
   flex: 1 1 auto; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent;
   color: #e5e7eb; font: inherit; font-size: 11px; text-align: right;
 }
+/* Nodes 2.0（Vue 渲染）：行宽已经和文本框等宽（老画布是行宽多给 16px、再靠左右 8px 内缩
+   把它对齐到文本框）；Vue 下再内缩 8px 就比文本框窄一圈 → 直接去掉左右内边距 */
+[data-node-id] .tmix-row { padding-left: 0; padding-right: 0; }
+[data-node-id] .tmix-sepwrap { padding-left: 0; padding-right: 0; }
 `;
 
 function injectStyle() {
