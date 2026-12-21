@@ -20,6 +20,19 @@ function getWidget(node, name) {
   return (node.widgets || []).find((w) => w && w.name === name);
 }
 
+// Nodes 2.0（Vue 渲染）开关：框架把当前渲染器暴露在 LiteGraph.vueNodesMode
+function isVueNodes() {
+  return !!(typeof window !== "undefined" && window.LiteGraph && window.LiteGraph.vueNodesMode);
+}
+
+// Nodes 2.0：Vue 给 DOM 控件套的包裹 div 没有定高，内容的 min-content 会把行撑破 → 钉住它
+function pinWrap(wrap) {
+  if (wrap.__ptPin) return;
+  wrap.__ptPin = 1;
+  wrap.style.minHeight = "0";
+  wrap.style.overflow = "hidden";
+}
+
 function readMask(node) {
   const st = node.__pt;
   if (st && Array.isArray(st.mask) && st.mask.length) return st.mask;
@@ -171,6 +184,14 @@ function syncPanelHeight(node) {
   const wrap = st.panel.parentElement;
   if (!wrap || wrap === document.body) return;
 
+  if (isVueNodes()) {
+    // Nodes 2.0：行高由 Vue 的节点体布局分配（chips 是可伸缩区），不能自己改包裹层高度；
+    // 只要把包裹层钉住（min-height:0 + overflow:hidden），面板的 height:100% 才落得下来
+    pinWrap(wrap);
+    if (st.panel.style.height !== "100%") st.panel.style.height = "100%";
+    return;
+  }
+
   // ComfyUI 有时会把外框高度重算回 computeSize 的值（比如点击纯文本触发重排），
   // 用 ResizeObserver 盯住外框，被改就纠回来
   if (st.observed !== wrap) {
@@ -193,6 +214,8 @@ function syncPanelHeight(node) {
 // 盖不住面板。所以只要有「排在后面（更靠前）」的节点与本节点重叠，就把面板藏起来，
 // 让重叠表现和普通节点一致。
 function syncOcclusion(node) {
+  // Nodes 2.0 的节点本来就是真实 DOM 层叠（谁在前谁盖谁），不需要老画布那套「DOM 浮层遮挡」补丁
+  if (isVueNodes()) return;
   const st = node.__pt;
   const wrap = st?.panel?.parentElement;
   if (!wrap || wrap === document.body) return;
@@ -355,7 +378,14 @@ function setupNode(node) {
   // 注意：这里必须返回固定高度。若按 node.size 计算，最小尺寸会跟着当前高度一起涨
   // （computeSize = 各控件高度之和），节点就会「能拉大、拉不回去」。
   // 真实高度由 syncPanelHeight 每帧对齐。
-  domWidget.computeSize = (width) => [width ?? 260, MIN_PANEL_H];
+  if (isVueNodes()) {
+    // Nodes 2.0：片段区声明成「可伸缩区」（没有 computeSize 才会被当作 growable），
+    // 剩余高度全归它；行高由 Vue 的节点体布局算，不用 syncPanelHeight 去改
+    domWidget.computeSize = undefined;
+    domWidget.computeLayoutSize = () => ({ minWidth: 0, minHeight: MIN_PANEL_H });
+  } else {
+    domWidget.computeSize = (width) => [width ?? 260, MIN_PANEL_H];
+  }
 
   st.panel = panel;
   st.list = list;
