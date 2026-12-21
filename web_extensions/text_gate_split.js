@@ -34,6 +34,14 @@ const TEXT_LINE_H = 15;  // 量不到真实行高时的兜底（canvas 单位）
 const TEXT_PAD_V = 4;    // 编辑框上下内边距（box-sizing: border-box）
 const TEXT_SLACK = 16;   // 框架给每个控件的固定开销：视觉高度 = computeSize − 16
                          // （上下各 10px 外边距、又多算 4px；片段区/预览条一直按这个口径写）
+// ---- Nodes 2.0（Vue 渲染）与老画布是两套高度语义，别混着算 ----
+//   老画布：DOM 控件外有定高的 .dom-widget 包裹层，行高 = computeSize + 4，可见高度 = computeSize − 16
+//   Nodes 2.0：行高直接 = computeSize（没有 16 的余量）；只有声明成「可伸缩区」
+//              （computeLayoutSize，没有 computeSize）的行才吃剩余高度并撑满内容盒，
+//              固定行里的内容会 self-center 收缩（height:100% 落空）
+const VUE_TEXT_HEADER = 24;  // Vue 文本域控件的标题行（h-6）
+const VUE_TEXT_PADB = 8;     // Vue 文本域控件底部留白（textarea pb-2）
+const VUE_TEXT_MIN_H = VUE_TEXT_HEADER + TEXT_MIN_LINES * TEXT_LINE_H + VUE_TEXT_PADB; // 2 行起步 = 62
 const UP_CHARS = 1200;   // 预览最多渲染多少字
 const DEFAULT_H = 470;   // 新建节点的高度
 const MIN_NODE_H = 416;  // 能缩到的最小高度（编辑框 2 行 + 片段 112 + 固定部分）
@@ -174,14 +182,24 @@ function ensureStyle() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Nodes 2.0（Vue 渲染）开关：框架把当前渲染器暴露在 LiteGraph.vueNodesMode
+function isVueNodes() {
+  return !!(typeof window !== "undefined" && window.LiteGraph && window.LiteGraph.vueNodesMode);
+}
+
 function textWidget(node) {
   return (node.widgets || []).find((w) => w && w.name === "text");
 }
 
-// 多行文字控件是 DOM widget，element 就是那个 <textarea>
+// 多行文字控件是 DOM widget，老画布下 element 就是那个 <textarea>
 function textEl(node) {
   const w = textWidget(node);
-  return w?.element || w?.inputEl || null;
+  const el = w?.element || w?.inputEl || null;
+  if (el && el.isConnected) return el;
+  // Nodes 2.0：文本框由 Vue 组件渲染，w.element 是没挂进文档的旧 textarea。
+  // 真正的编辑框在节点 DOM 里（[data-node-id] 容器），按节点 id 找回来。
+  const host = document.querySelector(`[data-node-id="${CSS.escape(String(node.id))}"]`);
+  return host ? host.querySelector("textarea") : null;
 }
 
 function hasSource(node) {
@@ -942,8 +960,17 @@ function setupNode(node) {
   // 编辑框高度按内容算（layout 里分配），这里给个初值
   const textW = textWidget(node);
   if (textW) {
-    textW.computeSize = (width) =>
-      [width ?? 300, (st.textH ?? TEXT_MIN_LINES * TEXT_LINE_H + TEXT_PAD_V) + TEXT_SLACK];
+    if (isVueNodes()) {
+      // Nodes 2.0：文本行声明为「可伸缩区」，min=max 钉在按行数算出的高度上
+      // （两个都报同一个数：Vue 分多少它都正好这么高，内容盒也会撑满）
+      textW.computeLayoutSize = () => {
+        const h = st.vueTextH ?? VUE_TEXT_MIN_H;
+        return { minWidth: 0, minHeight: h, maxHeight: h };
+      };
+    } else {
+      textW.computeSize = (width) =>
+        [width ?? 300, (st.textH ?? TEXT_MIN_LINES * TEXT_LINE_H + TEXT_PAD_V) + TEXT_SLACK];
+    }
     const cb = textW.callback;
     textW.callback = function (...args) {
       const r = cb?.apply(this, args);
@@ -969,7 +996,8 @@ function setupNode(node) {
   st.upEl = upEl; st.upHead = upHead; st.upBody = upBody;
   const upWidget = node.addDOMWidget("tgs_up", "tgs_up", upEl, { serialize: false });
   upWidget.serialize = false;
-  upWidget.computeSize = (width) => [width ?? 300, UP_H + 16];
+  // Nodes 2.0 行高就是 computeSize 本身，不需要老画布那 16px 的余量
+  upWidget.computeSize = (width) => [width ?? 300, UP_H + (isVueNodes() ? 0 : 16)];
 
   // ---- 片段区
   const panel = document.createElement("div");
@@ -1009,7 +1037,14 @@ function setupNode(node) {
   st.panel = panel; st.list = list; st.countEl = countEl; st.undoBtn = undoBtn;
   const chipsWidget = node.addDOMWidget("tgs_chips", "tgs_chips", panel, { serialize: false });
   chipsWidget.serialize = false;
-  chipsWidget.computeSize = (width) => [width ?? 300, CHIPS_H + 16];
+  if (isVueNodes()) {
+    // Nodes 2.0：片段区声明成「可伸缩区」（没有 computeSize 才会被当成 growable），
+    // 剩余高度全归它，.tgs-panel 的 height:100% 也才真正落得下来
+    chipsWidget.computeSize = undefined;
+    chipsWidget.computeLayoutSize = () => ({ minWidth: 0, minHeight: CHIPS_H });
+  } else {
+    chipsWidget.computeSize = (width) => [width ?? 300, CHIPS_H + 16];
+  }
   st.chipsWidget = chipsWidget;
 
   // 词条面板：开关 / × 删除 / 拖动排序 / 权重加减，逻辑都在 chip_panel.js
@@ -1088,10 +1123,11 @@ function setupNode(node) {
   status.className = "tgs-status";
   sbar.append(btn, clearBtn, waterBtn, lockBtn, status);
   st.btn = btn; st.clearBtn = clearBtn; st.waterBtn = waterBtn; st.lockBtn = lockBtn; st.status = status;
+  st.sbar = sbar;
 
   const barWidget = node.addDOMWidget("tgs_bar", "tgs_bar", sbar, { serialize: false });
   barWidget.serialize = false;
-  barWidget.computeSize = (width) => [width ?? 300, BAR_H + 16];
+  barWidget.computeSize = (width) => [width ?? 300, BAR_H + (isVueNodes() ? 0 : 16)];
 
   if (node.size && node.size[1] < MIN_NODE_H) {
     node.size = [Math.max(node.size[0] || 300, 360), DEFAULT_H];
@@ -1181,7 +1217,9 @@ function textMetrics(node) {
     lineH: parseFloat(cs.lineHeight),
     padV,
     width: Math.max(60, width || 200),
-    font: cs.font || `${cs.fontSize} ${cs.fontFamily}`,
+    // Vue 文本域（Nodes 2.0）的 cs.font 拿不到完整简写（Tailwind 变量字号），
+    // 兜底时必须连 line-height 一起带上，否则量行数会按默认 1.2 行高算错
+    font: cs.font || `${cs.fontSize}/${cs.lineHeight} ${cs.fontFamily}`,
     spacing: cs.letterSpacing,
   };
   // line-height 常是 "normal"（parseFloat 得到 NaN），量一次行高差就准了
@@ -1284,10 +1322,45 @@ function otherWidgetHeight(node, width) {
   return h;
 }
 
+// Nodes 2.0：Vue 给 DOM 控件套的包裹 div 没有定高，里面的 min-content 会把行撑破
+// （我们的 height:100% 也跟着内容的 min-content 走，内容一多就溢出到下一行）。
+// 给它钉上 min-height:0 + overflow:hidden：行高由 Vue 的布局说了算，多出来的内容
+// 由控件自己的滚动/裁切处理。
+function pinDomWrap(el) {
+  const wrap = el?.parentElement;
+  if (!wrap || wrap.__tgsPin) return;
+  wrap.__tgsPin = 1;
+  wrap.style.minHeight = "0";
+  wrap.style.overflow = "hidden";
+}
+
+// Nodes 2.0（Vue）：总账不归我们算——节点体自己分配「固定行 + 可伸缩区」。
+// 这里只做一件事：按文本行数把文本行的 min/max 钉死（2~10 行），片段区自己吃剩余高度。
+function layoutVue(node) {
+  const st = node.__tgs;
+  const w = textWidget(node);
+  if (!st || !w || st.laying) return;
+  for (const el of [st.upEl, st.panel, st.sbar]) pinDomWrap(el);
+  const m = textMetrics(node);
+  const lines = m ? textLines(node) : null;
+  if (m == null || lines == null) {
+    queueLayout(node); // 元素还没就绪：120ms 后再量，别按兜底行数硬排
+    return;
+  }
+  const n = Math.min(TEXT_MAX_LINES, Math.max(TEXT_MIN_LINES, lines));
+  const want = Math.round(VUE_TEXT_HEADER + VUE_TEXT_PADB + n * m.lineH);
+  if (want === st.vueTextH) return;
+  st.vueTextH = want;
+  w.computeLayoutSize = () => ({ minWidth: 0, minHeight: want, maxHeight: want });
+  node.setDirtyCanvas?.(true, true); // 触发 _arrangeWidgets → 把新行高发给 Vue
+}
+
 function layout(node) {
   const st = node.__tgs;
   const w = textWidget(node);
-  if (!st || !w || !st.chipsWidget || st.laying) return;
+  if (!st || !w || !st.chipsWidget) return;
+  if (isVueNodes()) return layoutVue(node);
+  if (st.laying) return;
 
   const H = node.size?.[1] || MIN_NODE_H;
 
