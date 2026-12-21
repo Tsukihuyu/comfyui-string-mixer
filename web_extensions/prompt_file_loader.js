@@ -12,6 +12,11 @@ import { api } from "../../scripts/api.js";
 const NODE_TYPE = "PromptFileLoader";
 const NO_FILE = "（不读取文件）";
 
+// Nodes 2.0（Vue 渲染）开关：框架把当前渲染器暴露在 LiteGraph.vueNodesMode
+function isVueNodes() {
+  return !!(typeof window !== "undefined" && window.LiteGraph && window.LiteGraph.vueNodesMode);
+}
+
 async function refreshFileList(node) {
   const dirWidget = (node.widgets || []).find((w) => w && w.name === "directory");
   const fileWidget = (node.widgets || []).find((w) => w && w.name === "file");
@@ -258,11 +263,15 @@ app.registerExtension({
         if (!w) return;
         if (shown) {
           if (w.__pflHidden) {
-            delete w.computeSize;   // 回到 LiteGraph 默认高度
+            w.hidden = false;       // 新版前端（Vue 节点）：真隐藏走 widget.hidden
+            delete w.computeSize;   // 老画布：回到 LiteGraph 默认高度
             w.__pflHidden = false;
           }
         } else if (!w.__pflHidden) {
-          w.computeSize = () => [0, -4];   // 负高度 = 不画，但序列化顺序不变
+          // Nodes 2.0 下 computeSize 的负高度只被当成「固定行高 −4」，藏不住控件；
+          // 新版前端（Vue 与老画布共用同一套可见性组件）要用 widget.hidden
+          if (isVueNodes()) w.hidden = true;
+          else w.computeSize = () => [0, -4];   // 负高度 = 不画，但序列化顺序不变
           w.__pflHidden = true;
         }
       };
