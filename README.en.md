@@ -24,6 +24,15 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 
 ## Changelog
 
+### 3.2.0 — ComfyUI Nodes 2.0 (Vue renderer) support
+
+- **Every node with a custom UI now renders and works under Nodes 2.0**: Text Gate Toggle, Prompt Toggle, Text Gate, Text Mix 3/5/7, Prompt File and Camera Rig.
+- **Text Gate Toggle / Prompt Toggle / Text Gate**: the text box and chip area now follow the Vue row model (growable regions) — the textarea grows with its content lines and the chip area takes the remaining height; resizing the node reflows both.
+- **Text Mix 3 / 5 / 7**: the button rows and separator row align with the text box again (the Nodes 2.0 row is already as wide as the box, so the legacy 8px inset compensation is dropped).
+- **Prompt File**: prefix / suffix really hide when affix isn't 自定义 (uses the new frontend's `widget.hidden`).
+- **Camera Rig**: the whole sphere UI moved into a DOM canvas filling the node body — sphere dragging, rail, buttons, wheel, double-click reset and the settings panel all work as before.
+- Legacy canvas rendering (Nodes 2.0 off) is unchanged.
+
 ### 3.1.0 — image extraction: no embedded JSON needed
 
 - **Vision buttons**: the new/edit entry form gains a row — `使用识图从图片提取<品类>为自然语言` / `…为TAGS` — which sends the uploaded preview image straight to the model in the active 「配置LLM」 profile (**must be multimodal / able to see images**) and writes the result into the matching box (undoable); clicking without an image asks you to upload one first.

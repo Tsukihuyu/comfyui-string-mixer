@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-string-mixer"
-version = "3.1.0"
+version = "3.2.0"
 description = "ComfyUI 提示词工作台：拆词——逐词开/关（临时开关）、调权重、换顺序、排序移动；多格文本合并；从 42,197 位画师、8,000 位角色和自建品类库里挑词，插入、替换、复制；拦截上游文本或把上游每轮新词攒起来；清洗乱括号、重复词、多余空格；LLM 从提示词或图片提取 TAGS / 自然语言、对话式改词。另有相机语言、规则书写词、提示词文件。A prompt workbench for ComfyUI: split a prompt into chips (toggle each on/off, weights, reorder, sort), merge text boxes, pick words from 42,197 artists / 8,000 characters / custom categories (insert, replace, copy), intercept upstream text or accumulate each new round of upstream words, clean stray brackets / duplicates / extra spaces, extract TAGS or natural language from a prompt or image with an LLM and rewrite your prompt conversationally; plus camera language, rulebook writing and prompt files."
 license = { text = "MIT" }
 requires-python = ">=3.10"
