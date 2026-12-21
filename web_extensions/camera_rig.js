@@ -14,6 +14,11 @@ const VALS_KEY = "camera_rig_vals";
 const CFG_KEY = "camera_rig_cfg";
 const VIEW_KEY = "camera_rig_view";
 
+// Nodes 2.0（Vue 渲染）开关：框架把当前渲染器暴露在 LiteGraph.vueNodesMode
+function isVueNodes() {
+  return !!(typeof window !== "undefined" && window.LiteGraph && window.LiteGraph.vueNodesMode);
+}
+
 // 这些是 optional 输入，界面上不占格子，排队时注入
 const HIDDEN_INPUTS = [
   "pos_azimuth", "pos_elevation", "pos_distance",
@@ -722,6 +727,214 @@ function syncProps(node) {
   }, 180);
 }
 
+/* ============================================================ Nodes 2.0：DOM canvas 版 */
+//
+// Nodes 2.0 的节点体是 DOM 网格，onDrawForeground 画在节点画布上的东西会被裁掉
+// （整块界面看不见）。这里给节点加一个撑满节点体的 DOM <canvas> 控件，把同一份
+// paint() 画到它的 ctx 上；交互（滑轨 / 按钮 / 拖天球 / 双击复位 / 滚轮）挂到
+// canvas 的指针事件上。老画布路径（onDrawForeground + onMouseDown）一点不动。
+//
+// 坐标系约定：paint() 用的是「整节点坐标」（最上面 TITLE_H 是标题条）。
+// Vue 下没有 canvas 标题条，所以把画布当成节点体：view.size = [画布宽, 画布高 + TITLE_H]，
+// 再 ctx.translate(0, -TITLE_H)，paint() 里的所有 y 原样成立。
+
+const RIG_WIDGET = "rig_canvas";
+const RIG_MIN_H = 420;   // 画布最小高度（≤ 这个数 paint 里的天球区会被压没）
+
+function rigView(node) {
+  const cv = node._rigCanvas;
+  if (!node._rigVue || !cv || !cv.isConnected) return null;
+  const W = Math.round(cv.clientWidth);
+  const Hc = Math.round(cv.clientHeight);
+  if (W < 80 || Hc < 80) return null;
+  const v = Object.create(node);
+  v.size = [W, Hc + TITLE_H];
+  return v;
+}
+
+function scheduleRigPaint(node) {
+  if (node._rigPaintPending) return;
+  node._rigPaintPending = true;
+  setTimeout(() => {
+    node._rigPaintPending = false;
+    paintRigCanvas(node);
+  }, 16);
+}
+
+function paintRigCanvas(node) {
+  const cv = node._rigCanvas;
+  const v = rigView(node);
+  if (!cv || !v) return;
+  const W = v.size[0];
+  const Hc = v.size[1] - TITLE_H;
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.max(1, Math.round(W * dpr));
+  const ph = Math.max(1, Math.round(Hc * dpr));
+  if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
+  const ctx = cv.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, Hc + TITLE_H);
+  ctx.save();
+  ctx.translate(0, -TITLE_H);
+  try { paint(v, ctx); } finally { ctx.restore(); }
+}
+
+// 指针位置 → 整节点坐标（和 paint 同一套）
+function rigCanvasPos(node, e) {
+  const cv = node._rigCanvas;
+  if (!cv) return null;
+  const r = cv.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  const lx = ((e.clientX - r.left) / r.width) * cv.clientWidth;
+  const ly = ((e.clientY - r.top) / r.height) * cv.clientHeight;
+  return [lx, ly + TITLE_H];
+}
+
+// 滚轮调距离（老画布的 bindWheel 与 Vue 的 canvas 滚轮共用）
+function nudgeDistance(node, dy) {
+  if (!dy) return;
+  const step = clamp(Math.abs(dy) / 100, 0.25, 1) * 0.07;
+  node.rig.d = clamp(node.rig.d - Math.sign(dy) * step, -1, 1);
+  syncProps(node);      // 与滑轨同一条路：落盘 + 让后端重算预览
+  node.setDirtyCanvas(true, true);
+}
+
+function attachVue(node) {
+  if (node._rigVue) return;
+  node._rigVue = true;
+
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "position:relative;width:100%;height:100%;min-height:0;overflow:hidden;";
+  const cv = document.createElement("canvas");
+  cv.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;display:block;";
+  wrap.appendChild(cv);
+  node._rigCanvas = cv;
+
+  const wdg = node.addDOMWidget(RIG_WIDGET, RIG_WIDGET, wrap, { serialize: false });
+  wdg.serialize = false;
+  // 可伸缩区：吃掉节点体的剩余高度（Vue 的节点体布局会给它分配高度）
+  wdg.computeSize = undefined;
+  wdg.computeLayoutSize = () => ({ minWidth: 0, minHeight: RIG_MIN_H });
+
+  // 节点重画请求（setDirtyCanvas）→ 重画 canvas
+  if (!node._rigDirtyWrapped) {
+    node._rigDirtyWrapped = true;
+    const origDirty = node.setDirtyCanvas.bind(node);
+    node.setDirtyCanvas = function (...args) {
+      const r = origDirty(...args);
+      if (node._rigVue) scheduleRigPaint(node);
+      return r;
+    };
+  }
+  // 节点改尺寸 / 首帧布局：canvas 尺寸一变就重画
+  if (typeof ResizeObserver !== "undefined") {
+    node._rigRO = new ResizeObserver(() => { if (node._rigVue) scheduleRigPaint(node); });
+    node._rigRO.observe(cv);
+  }
+
+  cv.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const pos = rigCanvasPos(node, e);
+    if (pos && handleDown(node, pos, e)) e.preventDefault();
+  });
+  cv.addEventListener("dblclick", (e) => {
+    const pos = rigCanvasPos(node, e);
+    if (pos && handleDbl(node, pos)) e.preventDefault();
+  });
+  cv.addEventListener("wheel", (e) => {
+    const pos = rigCanvasPos(node, e);
+    if (!pos) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const unit = e.deltaMode === 1 ? 100 : e.deltaMode === 2 ? 800 : 1;
+    nudgeDistance(node, e.deltaY * unit);
+  }, { passive: false });
+}
+
+/* ------------------------------------------------------- 命中测试（老画布与 Vue 共用） */
+// pos 是「整节点坐标」；老画布下 v = 节点本身，Vue 下 v = 画布视图（rigView）
+function handleDown(node, pos, e) {
+  if (!pos) return false;
+  const v = rigView(node) || node;
+  if (pos[1] < TITLE_H) return false;
+  if (pos[0] > v.size[0] - RESIZE_CORNER && pos[1] > v.size[1] - RESIZE_CORNER) return false;
+
+  // 滑轨
+  const g = railGeom(v);
+  // 热区放宽到 ±16：滑轨很细，手指点时容易偏出去落到天球上
+  if (pos[0] >= g.x - 16 && pos[0] <= g.x + 16 && pos[1] >= g.top - 20 && pos[1] <= g.bot + 20) {
+    const setRel = (localY) => {
+      if (!Number.isFinite(localY)) return;
+      const rel = clamp((localY - g.top) / (g.h || 1), 0, 1);
+      node.rig.d = clamp(1 - 2 * rel, -1, 1);
+      syncProps(node);
+      node.setDirtyCanvas(true, true);
+    };
+    // 按下这一下：直接用节点本地坐标，不碰任何坐标换算（最可靠）
+    setRel(pos[1]);
+    dragLoop((ev) => {
+      if (node._rigVue) {
+        // Vue：canvas 在节点体里（上沿不是节点上沿），直接按 canvas 的 DOM 矩形换算，
+        // 不走 graph 坐标（convertEventToCanvasOffset 会差一个 标题条+端口 的高度）
+        const p = rigCanvasPos(node, ev);
+        if (p) setRel(p[1]);
+        return;
+      }
+      // 老画布：必须用官方的 convertEventToCanvasOffset。
+      // 手写 graph = (client - rect - offset) / scale 是错的，
+      // 正确是 (client - rect) / scale - offset，scale≠1 时会偏到极端值。
+      try {
+        const gp = app.canvas.convertEventToCanvasOffset(ev);
+        if (gp) setRel(gp[1] - node.pos[1]);
+      } catch {
+        /* 转换失败就不动，别把 d 写成 NaN */
+      }
+    }, () => {});
+    return true;
+  }
+
+  // 按钮
+  for (const b of btnLayout(v)) {
+    if (pos[0] >= b.x && pos[0] <= b.x + b.w && pos[1] >= b.y && pos[1] <= b.y + b.h) {
+      clickBtn(node, b);
+      return true;
+    }
+  }
+
+  // 天球拖动
+  const start = { x: e.clientX, y: e.clientY, az: node.rig.az, el: node.rig.el };
+  dragLoop(
+    (ev) => {
+      const dx = (ev.clientX - start.x) / 200;
+      const dy = (ev.clientY - start.y) / 160;
+      node.rig.az = wrap01(start.az + dx * 2);
+      node.rig.el = clamp(start.el - dy * 2, -1, 1);
+      if (!node.rig.fixed) startPitchAnim(node);
+      syncProps(node);
+      node.setDirtyCanvas(true, true);
+    },
+    null,
+    start
+  );
+  return true;
+}
+
+function handleDbl(node, pos) {
+  if (!pos || pos[1] < TITLE_H) return false;
+  const v = rigView(node) || node;
+  if (pos[0] > v.size[0] - RESIZE_CORNER && pos[1] > v.size[1] - RESIZE_CORNER) return false;
+  for (const b of btnLayout(v)) {
+    if (pos[0] >= b.x && pos[0] <= b.x + b.w && pos[1] >= b.y && pos[1] <= b.y + b.h) return false;
+  }
+  node.rig = defaultRig();
+  node._hemi = 1;
+  syncProps(node);
+  startPitchAnim(node);
+  node.setDirtyCanvas(true, true);
+  return true;
+}
+
 function attach(node) {
   node.rig = readVals(node);
   const view = node.properties?.[VIEW_KEY];
@@ -730,82 +943,17 @@ function attach(node) {
   if (node._hemi === undefined) node._hemi = 1;
 
   node.onDrawForeground = function (ctx) {
+    if (isVueNodes()) return;   // Nodes 2.0：画在 DOM canvas 上（attachVue），不走节点画布
     if (this.flags && this.flags.collapsed) return;
     paint(this, ctx);
   };
 
   node.onMouseDown = function (e, pos) {
-    if (!pos) return false;
-    if (pos[1] < TITLE_H) return false;
-    if (pos[0] > this.size[0] - RESIZE_CORNER && pos[1] > this.size[1] - RESIZE_CORNER) return false;
-
-    // 滑轨
-    const g = railGeom(this);
-    // 热区放宽到 ±16：滑轨很细，手指点时容易偏出去落到天球上
-    if (pos[0] >= g.x - 16 && pos[0] <= g.x + 16 && pos[1] >= g.top - 20 && pos[1] <= g.bot + 20) {
-      const node2 = this;
-      const setRel = (localY) => {
-        if (!Number.isFinite(localY)) return;
-        const rel = clamp((localY - g.top) / (g.h || 1), 0, 1);
-        node2.rig.d = clamp(1 - 2 * rel, -1, 1);
-        syncProps(node2);
-        node2.setDirtyCanvas(true, true);
-      };
-      // 按下这一下：直接用节点本地坐标，不碰任何坐标换算（最可靠）
-      setRel(pos[1]);
-      // 拖动：必须用官方的 convertEventToCanvasOffset。
-      // 手写 graph = (client - rect - offset) / scale 是错的，
-      // 正确是 (client - rect) / scale - offset，scale≠1 时会偏到极端值。
-      dragLoop((ev) => {
-        try {
-          const gp = app.canvas.convertEventToCanvasOffset(ev);
-          if (gp) setRel(gp[1] - node2.pos[1]);
-        } catch {
-          /* 转换失败就不动，别把 d 写成 NaN */
-        }
-      }, () => {});
-      return true;
-    }
-
-    // 按钮
-    for (const b of btnLayout(this)) {
-      if (pos[0] >= b.x && pos[0] <= b.x + b.w && pos[1] >= b.y && pos[1] <= b.y + b.h) {
-        clickBtn(this, b);
-        return true;
-      }
-    }
-
-    // 天球拖动
-    const node = this;
-    const start = { x: e.clientX, y: e.clientY, az: node.rig.az, el: node.rig.el };
-    dragLoop(
-      (ev) => {
-        const dx = (ev.clientX - start.x) / 200;
-        const dy = (ev.clientY - start.y) / 160;
-        node.rig.az = wrap01(start.az + dx * 2);
-        node.rig.el = clamp(start.el - dy * 2, -1, 1);
-        if (!node.rig.fixed) startPitchAnim(node);
-        syncProps(node);
-        node.setDirtyCanvas(true, true);
-      },
-      null,
-      start
-    );
-    return true;
+    return handleDown(this, pos, e);
   };
 
   node.onDblClick = function (e, pos) {
-    if (!pos || pos[1] < TITLE_H) return false;
-    if (pos[0] > this.size[0] - RESIZE_CORNER && pos[1] > this.size[1] - RESIZE_CORNER) return false;
-    for (const b of btnLayout(this)) {
-      if (pos[0] >= b.x && pos[0] <= b.x + b.w && pos[1] >= b.y && pos[1] <= b.y + b.h) return false;
-    }
-    this.rig = defaultRig();
-    this._hemi = 1;
-    syncProps(this);
-    startPitchAnim(this);
-    this.setDirtyCanvas(true, true);
-    return true;
+    return handleDbl(this, pos);
   };
 
   node.onResize = function (size) {
@@ -815,6 +963,8 @@ function attach(node) {
     }
     this.setDirtyCanvas(true, true);
   };
+
+  if (isVueNodes()) attachVue(node);
 }
 
 /* 统一的拖动循环：pointerup 丢了也能靠 buttons 自停 */
@@ -871,10 +1021,7 @@ function bindWheel() {
         if (!dy) continue;
         e.preventDefault();
         e.stopPropagation();
-        const step = clamp(Math.abs(dy) / 100, 0.25, 1) * 0.07;
-        n.rig.d = clamp(n.rig.d - Math.sign(dy) * step, -1, 1);
-        syncProps(n);      // 与滑轨同一条路：落盘 + 让后端重算预览
-        n.setDirtyCanvas(true, true);
+        nudgeDistance(n, dy);
         return;
       }
     },
