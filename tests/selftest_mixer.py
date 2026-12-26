@@ -149,7 +149,7 @@ check("INPUT_TYPES 键完整",
       set(req),
       {"string", "clean_weights", "weight_mode", "min_weight", "max_weight", "dedupe", "format"})
 check("显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["PromptSanitizer"], "🧼 提示词净化 / Prompt Cleaner")
-check("输入控件名是 string（JS 端口化依赖）", "string" in req and "input_string" not in req, True)
+check("输入 string 是纯端口（forceInput，无文本框）", req["string"][1].get("forceInput"), True)
 
 # 权重清洗 - normalize
 check("标准 (w:1.5) 原样", run(PS, string="(sky:1.5), cloud"), "(sky:1.5), cloud")
@@ -214,6 +214,41 @@ check("中文标签不被拆坏", run(PS, string="蓝天白云, 蓝天白云"), 
 check("空输入 -> 空串", run(PS, string=""), "")
 check("全关 = 仅逗号拼接", run(PS, string="  cat ,  cat  ", clean_weights=False, dedupe=False, format=False),
       "cat, cat")
+
+# ---- 3.3.0：句读标点归并 + 换行硬边界 ----
+print("\n== PromptSanitizer: 句读标点归并 / 换行硬边界 ==")
+check("句号+逗号连着 -> 保留句点（全角）", run(PS, string="a。，b"), "a。b")
+check("句号+逗号连着 -> 保留句点（半对半）", run(PS, string="a。,b"), "a。b")
+check("句点+逗号+回车 -> 句点、回车、下一句", run(PS, string="a。,\nb"), "a。\nb")
+check("回车是硬边界：两行各自保留", run(PS, string="第一句。\n第二句。"), "第一句。\n第二句。")
+check("空行删掉（含连续空行）", run(PS, string="a\n\n\nb"), "a\nb")
+check("首尾空行去掉", run(PS, string="\na\nb\n"), "a\nb")
+check("多行无标点不再压成一行", run(PS, string="1girl, blue hair\nmasterpiece"), "1girl, blue hair\nmasterpiece")
+check("连续半角逗号照旧一个", run(PS, string="a,,b"), "a, b")
+check("全角逗号重复压成一个（不当分隔符）", run(PS, string="a，，b"), "a，b")
+check("优先级：句号 > 逗号", run(PS, string="你好。，世界"), "你好。世界")
+check("优先级：问号 > 逗号", run(PS, string="a，？"), "a？")
+check("优先级：分号 > 逗号", run(PS, string="a,;b"), "a;b")
+check("同级混用按语境取形：中文留全角", run(PS, string="你好。.,你好"), "你好。你好")
+check("同级混用按语境取形：英文留半角", run(PS, string="hello.。, world"), "hello. world")
+check("只有一种字形时不转换", run(PS, string="hello。。"), "hello。")
+check("豁免：!! 原样", run(PS, string="Wow!! yes"), "Wow!! yes")
+check("豁免：?? 原样", run(PS, string="really?? yes"), "really?? yes")
+check("豁免：？！ 原样", run(PS, string="真的？！"), "真的？！")
+check("不豁免：连续句号压成一个", run(PS, string="a。。b"), "a。b")
+check("不豁免：... 压成 .", run(PS, string="yes... ok"), "yes. ok")
+check("省略号 …… 原样", run(PS, string="等等……然后"), "等等……然后")
+check("破折号 —— 原样", run(PS, string="等等——然后"), "等等——然后")
+check("引号原样", run(PS, string="“嗯”, 好"), "“嗯”, 好")
+check("方括号原样", run(PS, string="【注】, a"), "【注】, a")
+check("标点串中间夹空格也算连续", run(PS, string="a。 。b"), "a。b")
+check("format 关 -> 标点不归并", run(PS, string="a。，b", format=False), "a。，b")
+check("format 关 -> 换行仍是硬边界", run(PS, string="a\n\nb", format=False), "a\nb")
+check("行尾孤逗号消失", run(PS, string="a,\nb"), "a\nb")
+check("CRLF 归一成 LF", run(PS, string="line1。\r\nline2"), "line1。\nline2")
+check("块内标点也归并（块内不拆行）",
+      run(PS, string="<|style|> a。,\nb <|/style|>"), "<|style|> a。 b <|/style|>")
+check("跨行去重仍共享 seen", run(PS, string="cat\ndog\ncat"), "cat\ndog")
 
 # ---------------------------------------------------------------- PromptFileLoader
 print("\n== PromptFileLoader (Prompt File Loader) ==")

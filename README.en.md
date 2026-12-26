@@ -24,6 +24,12 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 
 ## Changelog
 
+### 3.3.0 — Prompt Cleaner: port-only input + sentence-punctuation dedupe
+
+- **The input is now a plain string socket** on the left edge — no typeable text box (`forceInput`). Existing Prompt Cleaner nodes in saved workflows must be deleted and re-added: one widget fewer, so saved values shift.
+- **Sentence-punctuation dedupe** (part of the *format* switch): a run of sentence punctuation (`. 。 ? ？ ! ！ ; ； : ： , ， 、`, spaces in between included) collapses to one mark; a period beats a comma; a newline after the period survives as "period → newline → next sentence" (`a。,\nb` → `a。\nb`). Mixed marks keep period > question > exclamation > semicolon > colon > comma > dunhao; mixed full/half-width forms follow the preceding character's script (Chinese → full-width, English → half-width); `!!`, `??`, `？！` are exempt; repeated periods are not; `…`, `—`, quotes and brackets are untouched.
+- **Line breaks are hard boundaries**: cleaned per line, newlines kept, blank lines dropped (dedupe state is shared across lines) — multi-line input is no longer squashed into one line.
+
 ### 3.2.0 — ComfyUI Nodes 2.0 (Vue renderer) support
 
 - **Every node with a custom UI now renders and works under Nodes 2.0**: Text Gate Toggle, Prompt Toggle, Text Gate, Text Mix 3/5/7, Prompt File and Camera Rig.
@@ -286,13 +292,15 @@ output: masterpiece, best quality, cherry blossoms, soft light
 
 **Clean up redundant formatting so the text stays consistent.**
 
-Prompts copied from other models, workflows or reference material often arrive with duplicate words, redundant brackets, stray spaces and inconsistent weight syntax.
+The input is a **string input socket** on the left edge (wire it from an upstream node — there is no text box any more).
+
+Prompts copied from other models, workflows or reference material often arrive with duplicate words, redundant brackets, stray spaces, doubled punctuation and inconsistent weight syntax.
 
 Prompt Cleaner handles all of that in one place:
 
 - **Weight handling**: normalise weights, or strip weight expressions entirely.
 - **Duplicate removal**: find and drop repeated prompts.
-- **Formatting**: unify commas and spacing.
+- **Formatting**: unify commas and spacing, and collapse runs of sentence punctuation (`。，` → `。`); **line breaks are kept as boundaries**.
 - **Weight range**: clamp weights to a floor and ceiling so nothing runs away.
 
 Each step can be switched on independently.
@@ -303,6 +311,18 @@ It suits imported prompts, complicated weight expressions, and normalising text 
 input:  (((best quality))), masterpiece,   masterpiece , ((1girl)), 1girl, blue hair, [blurry], (smile:1.2)
 output: (best quality:1.21), masterpiece, (1girl:1.1), blue hair, (blurry:0.9), (smile:1.2)
 ```
+
+**Punctuation dedupe** (part of the *format* switch): a run of sentence punctuation (`. 。 ? ？ ! ！ ; ； : ： , ， 、` — even with spaces in between) collapses to a single mark; a period beats a comma, and a newline after it survives as "period → newline → next sentence":
+
+```
+input:  a。,\nb            →  output: a。\nb
+input:  第一句。\n第二句。  →  output: 第一句。\n第二句。
+```
+
+- Mixed marks keep the highest-priority family: period > question > exclamation > semicolon > colon > comma > dunhao (、)
+- Mixed full/half-width forms (`。.`, `，,`) follow the preceding character's script: Chinese keeps the full-width form, English keeps the half-width one; a single-width run is left as typed
+- Expressive repeats (`!!`, `??`, `？！`) are left alone; repeated periods (`。。` and up) collapse to one
+- `…`, `—`, quotes and brackets are never touched
 
 ---
 

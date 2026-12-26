@@ -240,42 +240,155 @@ def _render_tags(chunk, seen, clean_weights, weight_mode,
     return out
 
 
+# ---------- 句读标点归并（format 开关的一部分） ----------
+# 参与归并的「句读类」标点：族 -> (中文全角形, 英文半角形|None)
+_PUNCT_FAMILIES = {
+    "period": ("。", "."),
+    "question": ("？", "?"),
+    "exclaim": ("！", "!"),
+    "semi": ("；", ";"),
+    "colon": ("：", ":"),
+    "comma": ("，", ","),
+    "dunhao": ("、", None),
+}
+# 一串里混着不同标点时保留谁（越靠前越优先）
+_PUNCT_PRIORITY = ["period", "question", "exclaim", "semi", "colon", "comma", "dunhao"]
+_PUNCT_CHAR = {}  # 字符 -> (族, 是否全角)
+for _fam, (_cn, _en) in _PUNCT_FAMILIES.items():
+    _PUNCT_CHAR[_cn] = (_fam, True)
+    if _en:
+        _PUNCT_CHAR[_en] = (_fam, False)
+
+# 连续标点串：≥2 个句读标点，中间只允许夹空格 / Tab（夹空格的也算同一串，一并吃掉）
+_PUNCT_RUN_RE = re.compile(
+    rf"[{re.escape(''.join(_PUNCT_CHAR))}](?:[ \t]*[{re.escape(''.join(_PUNCT_CHAR))}])+"
+)
+
+# 表达性重复豁免：整串只由感叹号 / 问号构成时原样保留（!! ?? ？！ ...）。
+# 连续句号不豁免（"。。" 及以上必压成一个）。
+_EXEMPT_FAMILIES = {"question", "exclaim"}
+
+
+def _is_cjk_context(ch):
+    """标点前一个字符算中文语境还是英文语境（全/半角混用时决定取哪个字形）。"""
+    o = ord(ch)
+    return (
+        0x2010 <= o <= 0x2027      # — – ‘ ’ “ ” … 等中文里常用的标点
+        or 0x3000 <= o <= 0x303F   # 中文标点（。《》「」…）
+        or 0x3040 <= o <= 0x30FF   # 假名
+        or 0x3400 <= o <= 0x4DBF   # CJK 扩展 A
+        or 0x4E00 <= o <= 0x9FFF   # CJK 基本区
+        or 0xAC00 <= o <= 0xD7AF   # 谚文
+        or 0xF900 <= o <= 0xFAFF   # CJK 兼容汉字
+        or 0xFF00 <= o <= 0xFFEF   # 全角形式
+    )
+
+
+def _punct_context_char(line, start, end):
+    """标点串前一个非空白字符；行首没有就看后一个；都没有返回 None。"""
+    i = start - 1
+    while i >= 0 and line[i] in " \t":
+        i -= 1
+    if i >= 0:
+        return line[i]
+    j = end
+    while j < len(line) and line[j] in " \t":
+        j += 1
+    if j < len(line):
+        return line[j]
+    return None
+
+
+def _collapse_punct_run(m):
+    """一串（≥2 个）句读标点 -> 一个。"""
+    run = m.group(0)
+    chars = [c for c in run if c in _PUNCT_CHAR]
+    fams = {_PUNCT_CHAR[c][0] for c in chars}
+    if fams <= _EXEMPT_FAMILIES:
+        return run  # !! / ?? / ？！ 这类表达性重复不动
+    fam = min(fams, key=_PUNCT_PRIORITY.index)  # 保留优先级最高的那个族
+    forms = [c for c in chars if _PUNCT_CHAR[c][0] == fam]
+    cn, en = _PUNCT_FAMILIES[fam]
+    has_cn = cn in forms
+    has_en = en is not None and en in forms
+    if not (has_cn and has_en):
+        return forms[0]  # 只有一种字形：原样保留，不做全半角转换
+    ctx = _punct_context_char(m.string, m.start(), m.end())
+    want_cn = ctx is None or _is_cjk_context(ctx)
+    return cn if want_cn else en
+
+
+def dedupe_punct(line):
+    """把一行文本里的连续句读标点归并成一个（format 开关的一部分）。"""
+    return _PUNCT_RUN_RE.sub(_collapse_punct_run, line)
+
+
+def _render_line(line, seen, clean_weights, weight_mode,
+                 min_weight, max_weight, dedupe, fmt):
+    """处理一行普通文本：先标点归并（format 开时），再切标签 / 清洗 / 去重 / 格式化。"""
+    if fmt:
+        line = dedupe_punct(line)
+    return _render_tags(line, seen, clean_weights, weight_mode,
+                        min_weight, max_weight, dedupe, fmt)
+
+
 def sanitize_prompt(text, clean_weights=True, weight_mode="normalize",
                     min_weight=0.1, max_weight=8.0, dedupe=True, fmt=True):
     """三段管线：权重清洗 -> 去重 -> 格式化。保序（幸存项相对顺序 == 原顺序）。
 
+    换行是硬边界：按行处理，行内用 ", " 连接词项，行间保留 "\n"，空行删掉
+    （CRLF / CR 先归一成 LF）。
+
+    格式化（fmt）额外做句读标点归并——连续的一串句读标点（中间只隔空格/Tab 也算
+    同一串）压成一个：
+      * 混着不同标点时保留优先级最高的族：
+        句号 > 问号 > 感叹号 > 分号 > 冒号 > 逗号 > 顿号；
+      * 全/半角混用（如 "。."、".,"）看标点前一个字符的语种取形：中文语境留全角，
+        英文语境留半角；只有一种字形时不改字形；
+      * 整串只由感叹号/问号构成（!! ?? ？！ 等）豁免不压；连续句号不豁免；
+      * "…"、"—"、引号、括号不在归并集合里，原样不动。
+
     受保护块（<|style|> ... <|/style|> 等）整体保留：块内内容照常走
-    清洗/去重/格式化（去重不跨块边界），开闭 token 与块内内容之间不插逗号；
-    未配对的独立受保护 token 原样保留、不参与去重。
-    输出以 ", " 统一连接。
+    清洗/去重/格式化（去重不跨块边界、块内不拆行），开闭 token 与块内内容之间
+    不插逗号；未配对的独立受保护 token 原样保留、不参与去重。
     """
     if not text:
         return ""
-    units = []
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    lines = [[]]  # 每行一个 unit 列表；换行是硬边界
     seen = set()
     for seg in _split_segments(text):
         kind = seg[0]
         if kind == "block":
             open_tok, inner, close_tok = seg[1]
-            # 块内内容独立去重（全新 seen），不与块外互吃
-            inner_units = _render_tags(inner, set(), clean_weights, weight_mode,
+            # 块内内容独立去重（全新 seen），不与块外互吃；块内不拆行
+            inner_units = _render_line(inner.replace("\n", " "), set(),
+                                       clean_weights, weight_mode,
                                        min_weight, max_weight, dedupe, fmt)
             inner_str = ", ".join(inner_units)
-            units.append(f"{open_tok} {inner_str} {close_tok}" if inner_str
-                         else f"{open_tok} {close_tok}")
+            lines[-1].append(f"{open_tok} {inner_str} {close_tok}" if inner_str
+                             else f"{open_tok} {close_tok}")
         elif kind == "token":
-            units.append(seg[1])
+            lines[-1].append(seg[1])
         else:
-            units.extend(_render_tags(seg[1], seen, clean_weights, weight_mode,
-                                      min_weight, max_weight, dedupe, fmt))
-    return ", ".join(x for x in units if x)
+            for i, part in enumerate(seg[1].split("\n")):
+                if i > 0:
+                    lines.append([])
+                lines[-1].extend(_render_line(part, seen, clean_weights, weight_mode,
+                                              min_weight, max_weight, dedupe, fmt))
+    rendered = [", ".join(x for x in ln if x) for ln in lines]
+    rendered = [ln for ln in rendered if ln.strip()]
+    return "\n".join(rendered)
 
 
 class PromptSanitizer:
     """Prompt Sanitizer：纯提示词清洗节点（权重清洗 / 去重 / 格式化，三个独立开关）。
 
-    输入为纯 string 端口（无文本框，前端 JS convertWidgetToInput 实现）。
+    输入是纯 string 端口（forceInput：节点左侧只有一个输入插口，没有可打字的文本框）。
     管线固定：权重清洗 -> 去重 -> 格式化；输出保序。
+    换行是硬边界：按行处理、行间保留换行、空行删掉。
+    格式化（format）额外做句读标点归并（连续标点串压成一个，句号优先；详见
+    sanitize_prompt 的说明）。
     受保护块（<|style|> ... <|/style|> 等）整体保留，开闭 token 与块内内容
     之间不插逗号，块内内容照常处理但去重不跨块边界。
     """
@@ -283,7 +396,7 @@ class PromptSanitizer:
     @classmethod
     def INPUT_TYPES(cls):
         return {"required": {
-            "string": ("STRING", {"default": "", "multiline": True}),
+            "string": ("STRING", {"forceInput": True}),
             "clean_weights": ("BOOLEAN", {
                 "default": True,
                 "tooltip": "权重清洗：normalize=统一 (词:w) 语法并钳位到范围；strip_all=剥掉全部权重标记",
@@ -306,7 +419,7 @@ class PromptSanitizer:
             }),
             "format": ("BOOLEAN", {
                 "default": True,
-                "tooltip": "格式化：下划线变空格、连续空白压缩（逗号统一 ', ' 连接恒生效）",
+                "tooltip": "格式化：下划线变空格、连续空白压缩、句读标点归并（连续一串标点压成一个，句号优先；!!/?? 豁免）。换行保留为行边界、逗号统一 ', ' 连接恒生效",
             }),
         }}
 
