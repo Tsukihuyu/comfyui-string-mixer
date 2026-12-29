@@ -12,6 +12,7 @@ import { app } from "../../scripts/app.js";
 
 const NODE_COUNTS = { StringMixer: 3, StringMixer5: 5, StringMixer7: 7 };
 const ROW_H = 20; // 按钮行高度
+const MIN_NODE_WIDTH = 360; // 留足同排的 Skill 下拉；只限制宽，不动高
 const SEP_H = 22; // 分隔符行高度
 const SEP_PAD = 8; // 分隔符行下面到节点底边要留的空（紧贴底边太憋屈）
 // 自绘行的 DOM 控件 margin 比原生控件（10）小得多：既少浪费纵向空隙，又不抢横向宽度
@@ -204,7 +205,12 @@ function stopCanvasDrag(el) {
 }
 
 // 独立的界面预览：用示例选项，不读取规则书，不发 LLM 请求，也不写进工作流。
-const OPT_PREVIEW_SKILLS = ["场景整理（示例）", "光影润色（示例）", "服饰细节与材质统一（示例）"];
+const OPT_PREVIEW_SKILLS = [
+  ["tag-to-caption", "TAG 转自然语言（示例）"],
+  ["scene-demo", "场景整理（示例）"],
+  ["light-demo", "光影润色（示例）"],
+  ["clothing-demo", "服饰细节与材质统一（示例）"],
+];
 let optPopoverSerial = 0;
 
 function makeOptimizationPreview(index) {
@@ -256,7 +262,7 @@ function makeOptimizationPreview(index) {
     select.className = "tmix-btn tmix-opt-select";
     select.setAttribute("aria-label", `第 ${index} 格使用的 Skill`);
     select.add(new Option("选择 Skill", ""));
-    OPT_PREVIEW_SKILLS.forEach((name, i) => select.add(new Option(name, String(i))));
+    for (const [id, name] of OPT_PREVIEW_SKILLS) select.add(new Option(name, id));
     select.addEventListener("change", (e) => {
       e.stopPropagation();
       state.skill = select.value;
@@ -271,7 +277,7 @@ function makeOptimizationPreview(index) {
       toggle.classList.toggle("is-on", state.on);
       toggle.setAttribute("aria-checked", String(state.on));
     }
-    const choice = OPT_PREVIEW_SKILLS[state.skill] || "未选 Skill";
+    const choice = OPT_PREVIEW_SKILLS.find(([id]) => id === state.skill)?.[1] || "未选 Skill";
     for (const select of selects) {
       select.value = state.skill;
       select.title = choice;
@@ -455,10 +461,28 @@ function setupNode(node) {
   }
   node.widgets.splice(0, node.widgets.length, ...ordered);
 
+  // 画布拖拽取 computeSize 的最小值；直接 setSize 则走 onResize。
+  const computeSize = node.computeSize;
+  node.computeSize = function (out) {
+    const size = computeSize.call(this, out);
+    size[0] = Math.max(MIN_NODE_WIDTH, size[0]);
+    return size;
+  };
+  const onResize = node.onResize;
+  node.onResize = function (size) {
+    if (size) size[0] = Math.max(MIN_NODE_WIDTH, size[0]);
+    return onResize?.apply(this, arguments);
+  };
+  const ensureMinWidth = () => {
+    if (node.size[0] < MIN_NODE_WIDTH) node.setSize([MIN_NODE_WIDTH, node.size[1]]);
+  };
+  ensureMinWidth();
+
   // ---- 载入工作流后的同步 / 老工作流迁移
   const onConfigure = node.onConfigure;
   node.onConfigure = function (info) {
     const r = onConfigure?.apply(this, arguments);
+    ensureMinWidth();
     migrateLegacy(this);
     syncFromWidgets(this);
     return r;
