@@ -24,5 +24,9 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Mixer nodes (no ComfyUI, no network)
         run: python tests/selftest_mixer.py
-      - name: skillprompt subpackage
-        run: python -m unittest discover -s skillprompt/tests -p "test_*.py"
+      - name: Text editing and gate regressions
+        run: |
+          python tests/test_edit_segment.py
+          python tests/test_pins.py
+          python tests/test_reservoir.py
+          python tests/test_split_guard.py

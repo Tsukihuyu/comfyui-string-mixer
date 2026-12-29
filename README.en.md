@@ -10,7 +10,7 @@ So the text mixer came first, then prompt splitting, the text gate, and the comb
 
 Today you can split a prompt into individual chips and enable or disable each one; you can receive whatever an LLM generates and take over the input whenever you want, keeping your own edits; and you can combine text from different sources into a prompt workflow of your own.
 
-The project also includes prompt cleaning, file-based prompts, a visual camera rig, and skill-driven prompt helpers.
+The project also includes prompt cleaning, file-based prompts, and a visual camera rig.
 
 All of it does four things: **split, join, hold back, clean up**.
 
@@ -23,6 +23,11 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 ---
 
 ## Changelog
+
+### Unreleased — Skill Writer and Skill Layout retired (breaking change)
+
+- Removed `SkillPromptOptimizer` (Skill Writer) and `SkillPromptLayoutCompiler` (Skill Layout), without compatibility stubs. Existing workflows that use them will report missing nodes; use a pre-retirement version to run those workflows unchanged.
+- Existing workflows, rulebooks, and local configuration are not migrated or deleted. The Text Mix panel still supports manual LLM editing; automatic optimization is a UI preview and does not run when a workflow is queued.
 
 ### 3.3.0 — Prompt Cleaner: port-only input + sentence-punctuation dedupe
 
@@ -100,7 +105,7 @@ Older versions: [commit history](https://github.com/Tsukihuyu/comfyui-string-mix
 
 ## Contents
 
-Install · Node overview · Text Gate · Text Gate Toggle · Prompt Toggle · Text Mix 3/5/7 · Prompt Cleaner · Prompt File · Camera Rig · Skill Writer / Skill Layout · SkillPrompt setup
+Install · Node overview · Text Gate · Text Gate Toggle · Prompt Toggle · Text Mix 3/5/7 · Prompt Cleaner · Prompt File · Camera Rig
 
 ---
 
@@ -115,7 +120,7 @@ git clone <this repository> comfyui-string-mixer
 
 - Front-end changes only need `Ctrl+Shift+R`; **Python changes need a ComfyUI restart**.
 - The core nodes have no dependencies; the thumbnails in `📄 Prompt File` use Pillow (it still works without it, just without thumbnails).
-- Everything lives under the **`String-Mixer`** category in the right-click menu, with `SkillPrompt` as its subcategory.
+- Everything lives under the **`String-Mixer`** category in the right-click menu.
 
 ---
 
@@ -130,8 +135,6 @@ git clone <this repository> comfyui-string-mixer
 | 🧼 **Prompt Cleaner** | Strip stray brackets, duplicates, extra spaces | "A dirty prompt pasted from somewhere" |
 | 📄 **Prompt File** | Read a .txt from a folder | "I want prompts managed as files" |
 | 🎥 **Camera Rig** | Visual camera placement → shot language | "I can't remember *from above* and friends" |
-| ✍️ **Skill Writer** | Rulebook + LLM → finished prompt | "Fix the rules of how to write" |
-| 🧭 **Skill Layout** | Structured layout → layout prompt | "Positions by numbers, not left/right" |
 
 ---
 
@@ -372,74 +375,6 @@ azimuth = right-front · high angle · cowboy shot · shallow dof
 (from front:5.47), (from right:4.53), (high angle:4.95), (from above:4.95),
 (cowboy shot:1.00), (shallow depth of field:1.00), (bokeh:1.00)
 ```
-
----
-
-## ✍️ Skill Writer
-
-**Have an LLM write prompts according to rules you define.**
-
-Every model and workflow expects its own prompt format, structure and phrasing. Rather than rewriting the prompt — or re-describing the rules — every time, keep those requirements in a rulebook.
-
-Skill Writer calls an OpenAI-compatible endpoint with your input, the rulebook and the requested output format.
-
-- **Custom rulebooks**: define generation rules in `SKILL.md`.
-- **Multiple skills**: keep several rulebooks and switch between them.
-- **Output formats**: Caption, Tag and Layout modes.
-- **Any endpoint**: manage OpenAI-compatible endpoints in a config file.
-- **Reuse**: edit the rulebook and every workflow using it follows.
-
-The rulebook defines the standard; the node calls the model and assembles the input.
-
-It suits building your own prompt-writing standard, so the LLM produces text suited to your models and workflows.
-
----
-
-## 🧭 Skill Layout
-
-**Turn a structured layout into precise positional prompt text.**
-
-Describing a layout in natural language — `left`, `right`, `center` — is imprecise and ambiguous.
-
-Skill Layout does not use an LLM at all: it reads structured layout data and converts element positions into prompt text.
-
-- **Structured input**: layout data with a `summary` and per-element `box` coordinates.
-- **Numeric positioning**: describe positions with coordinates and sizes.
-- **Automatic wording**: organise the layout into text an image model can use.
-- **Local only**: no API, no network, no extra model call.
-
-It suits turning visual layout analysis into prompt text, so the model understands how several subjects relate to each other in the frame.
-
----
-
-## SkillPrompt setup
-
-The `skillprompt` subpackage needs two things.
-
-**1. An OpenAI-compatible endpoint**
-
-```bash
-cp skillprompt/skillprompt.ini.example skillprompt/skillprompt.ini
-```
-
-```ini
-[lmstudio]
-name = LM Studio 8B
-base_url = http://127.0.0.1:1234/v1
-model = qwen3-8b-instruct
-```
-
-Each `[section]` becomes one entry in the dropdown; restart ComfyUI after editing it.
-
-> `skillprompt.ini` holds addresses and possibly keys, **it is in `.gitignore` — do not commit it**.
-
-**2. A rulebook**
-
-```
-skillprompt/skills/<name>/SKILL.md
-```
-
-One folder per rulebook, shown in the dropdown by folder name. The bundled `skillprompt/skills/demo/SKILL.md` is an **empty file** that only demonstrates the layout — write your own content to actually use it.
 
 ---
 

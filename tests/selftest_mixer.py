@@ -51,13 +51,13 @@ def run(cls, **overrides):
 
 # ---- 0) 模块级映射 ----
 print("== 模块映射 ==")
-check("注册表：mixer 家族 9 个 + classic 3 个 + skillprompt 2 个",
+check("注册表：mixer 家族 9 个 + classic 3 个",
       sorted(mod.NODE_CLASS_MAPPINGS),
       ["CameraRig", "PromptFileLoader", "PromptSanitizer", "PromptToggle",
-       "SkillPromptLayoutCompiler", "SkillPromptOptimizer",
        "StringMixer", "StringMixer5", "StringMixer7",
        "StringMixerClassic", "StringMixerClassic5", "StringMixerClassic7",
        "TextGateSplit", "TextSnapshot"])
+check("显示名注册表与节点注册表一致", set(mod.NODE_DISPLAY_NAME_MAPPINGS), set(mod.NODE_CLASS_MAPPINGS))
 check("旧 CameraMixer 已移除", "CameraMixer" in mod.NODE_CLASS_MAPPINGS, False)
 check("3框版显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["StringMixer"], "🧵 文本混合 3 / Text Mix 3")
 check("5框版显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["StringMixer5"], "🧵 文本混合 5 / Text Mix 5")

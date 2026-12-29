@@ -127,24 +127,13 @@ CameraRig -> Camera Rig（天球相机，输出相机提示词）：
 """
 
 # ---------------------------------------------------------------------------
-# 插件入口：这里只做「汇总注册」；节点实现分别在
-#   nodes/        纯文本 / 相机类节点（mixer 家族，不联网）
-#   skillprompt/  LLM 写词 + 布局编译（子包，自带 endpoint 配置与规则书）
+# 插件入口：这里只做「汇总注册」，节点实现在 nodes/。
 # ---------------------------------------------------------------------------
 from .nodes import NODE_CLASS_MAPPINGS as _MIXER_CLASSES
 from .nodes import NODE_DISPLAY_NAME_MAPPINGS as _MIXER_NAMES
 
 NODE_CLASS_MAPPINGS = dict(_MIXER_CLASSES)
 NODE_DISPLAY_NAME_MAPPINGS = dict(_MIXER_NAMES)
-
-try:
-    from .skillprompt import NODE_CLASS_MAPPINGS as _SP_CLASSES
-    from .skillprompt import NODE_DISPLAY_NAME_MAPPINGS as _SP_NAMES
-except Exception as _exc:  # 子包出问题不该拖垮 mixer 家族
-    print(f"[string-mixer] SkillPrompt 子包未加载：{_exc!r}")
-else:
-    NODE_CLASS_MAPPINGS.update(_SP_CLASSES)
-    NODE_DISPLAY_NAME_MAPPINGS.update(_SP_NAMES)
 
 # 前端扩展目录：ComfyUI 只在这个属性存在时才加载 web_extensions/ 里的 .js
 WEB_DIRECTORY = "./web_extensions"

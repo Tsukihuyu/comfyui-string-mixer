@@ -1,4 +1,4 @@
-// 全家福：11 个节点按族排成网格，彼此不连线（纯"产品照"）
+// 全家福：9 个主力节点按族排成网格（不含 Classic 变体）
 app.graph.clear();
 
 const types = [
@@ -11,8 +11,6 @@ const types = [
   "StringMixer7",
   "PromptSanitizer",
   "PromptFileLoader",
-  "SkillPromptOptimizer",
-  "SkillPromptLayoutCompiler",
 ];
 
 const nodes = types.map((t) => {
