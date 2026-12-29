@@ -155,7 +155,7 @@ function ensureStyle() {
   font-size: 11px; margin-left: auto; opacity: 0.75;
   font-variant-numeric: tabular-nums; color: rgba(205, 215, 235, 0.85);
 }
-.tgs-count[data-off="1"] { color: #ff9b9b; }
+
 .tgs-list {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
   display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; padding: 2px;

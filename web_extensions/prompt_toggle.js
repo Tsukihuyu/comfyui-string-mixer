@@ -84,7 +84,7 @@ function reconcile(prevSegs, prevMask, segs) {
   });
 }
 
-// 开=绿，关=红；词条本体由 chip_panel.js 统一画（两个炸词节点共用一份）
+// 词片本体由 chip_panel.js 统一画（两个炸词节点共用一份）
 function ensureChipStyles() {
   if (document.getElementById("pfl-chip-style")) return;
   const css = document.createElement("style");
@@ -97,7 +97,7 @@ function ensureChipStyles() {
     }
     .pfl-undo:hover{background:rgba(255,180,60,.3)}
     .pfl-status{font-size:11px;margin-left:auto;opacity:.75;font-variant-numeric:tabular-nums}
-    .pfl-status[data-off="1"]{color:#ff9b9b}
+
   `;
   document.head.appendChild(css);
 }

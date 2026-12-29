@@ -33,18 +33,25 @@ const CSS = `
   font-size: 12px; line-height: 17px; padding: 1px 6px 1px 3px; border-radius: 11px;
   cursor: pointer; max-width: 100%; white-space: normal; word-break: break-word;
   text-align: left; border: 1px solid transparent; font-weight: 500;
-  /* 绿↔红要「淡」过去：颜色属性全部参与过渡，开关一下能看出插件干了活。
-     前提是开关时元素不重建——见 paintChips()。 */
+  /* 就地更新色彩和标记：切换时不替换词片，位置也不变。 */
   transition: background-color .28s ease, border-color .28s ease, color .28s ease,
               filter .12s ease, opacity .12s ease;
   font-family: inherit; user-select: none;
 }
 .smchip:hover { filter: brightness(1.3); }
-.smchip.on  { background: rgba(46,160,67,.22);  border-color: rgba(74,222,128,.75); color: #86efac; }
-.smchip.off { background: rgba(248,81,73,.15);  border-color: rgba(248,81,73,.55);  color: #fca5a5; }
-.smchip.wtd { background: rgba(214,158,46,.16); border-color: rgba(230,180,80,.8);  color: #f2d19a; }
-/* 关掉 + 带权重：整条按「关掉」的红色走，只有权重数字留在徽章上 */
-.smchip.off.wtd { background: rgba(248,81,73,.15); border-color: rgba(248,81,73,.55); color: #fca5a5; }
+.smchip.on  { background: #2d3232; border-color: #565e5c; color: #e1e6e4; }
+.smchip.off { background: #272a2b; border-color: #4b5051; color: #b0b6b7; }
+.smchip-state {
+  align-self: center; display: block; flex: 0 0 12px; width: 12px; height: 12px;
+  margin-right: 5px; pointer-events: none;
+}
+.smchip-state .check { stroke: #a3c9af; }
+.smchip-state .minus { stroke: #a5aeb0; }
+.smchip-state path { transition: opacity .15s ease; }
+.smchip.on .smchip-state .minus, .smchip.off .smchip-state .check { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .smchip, .smchip-state path { transition: none; }
+}
 .smchip.dragging { opacity: .38; }
 .smchip.pressing { filter: brightness(1.45); }
 .smchip .lbl { align-self: center; }
@@ -71,7 +78,7 @@ const CSS = `
   border-radius: 5px; background: rgba(214,158,46,.32); color: #ffd08a;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.smchip.off .wbadge { background: rgba(248,81,73,.25); color: #fca5a5; }
+.smchip.off .wbadge { background: #423b2d; color: #d7ba8e; }
 
 /* 右侧删除键 */
 .smchip .smchip-del {
@@ -333,11 +340,10 @@ export class ChipList {
     const segs = this.st.segs || [];
     const on = segs.reduce((n, _, i) => n + (this.isOn(i) ? 1 : 0), 0);
     countEl.textContent = segs.length ? `开 ${on} / ${segs.length}` : "";
-    if (countEl.dataset) countEl.dataset.off = segs.length && on === 0 ? "1" : "";
+
   }
 
-  // 词片 class 的唯一来源：整排重建（render）和就地换色（paintChips）都调这里，
-  // 两条路径就不可能给出两种颜色。
+  // 词片的显示状态由 paintChip 统一更新，重建和原地更新走同一路径。
   chipClass(i) {
     const w = Number(this.st.weights?.[i]);
     const ww = Number.isFinite(w) ? w : 1;
@@ -355,7 +361,15 @@ export class ChipList {
     ].join("；");
   }
 
-  // 就地换色：只改现有词片的 class、不重建元素，CSS 过渡才有起点（绿↔红淡过去的基础）。
+  paintChip(el, i) {
+    const cls = this.chipClass(i);
+    if (el.className !== cls) el.className = cls;
+    const tip = this.chipTitle(i);
+    if (el.title !== tip) el.title = tip;
+    el.setAttribute("aria-pressed", String(this.isOn(i)));
+  }
+
+  // 原地更新：同一个元素保留焦点和切换过渡。
   // 段数对不上（文本被改过）就跑不动了，只能退回整排重建。
   paintChips() {
     const list = this.opts.list;
@@ -363,12 +377,7 @@ export class ChipList {
     if (!list || this.editing) return this.render();
     const els = Array.from(list.querySelectorAll(".smchip"));
     if (els.length !== segs.length) return this.render();
-    els.forEach((el, i) => {
-      const cls = this.chipClass(i);
-      if (el.className !== cls) el.className = cls;
-      const tip = this.chipTitle(i);
-      if (el.title !== tip) el.title = tip;
-    });
+    els.forEach((el, i) => this.paintChip(el, i));
     this.updateCount();
   }
 
@@ -384,13 +393,12 @@ export class ChipList {
   }
 
   chipEl(seg, i, weight) {
-    const on = this.isOn(i);
     const w = Number.isFinite(Number(weight)) ? Number(weight) : 1;
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.i = String(i);
-    b.className = this.chipClass(i);
-    b.title = this.chipTitle(i);
+    b.setAttribute("aria-label", seg);
+    this.paintChip(b, i);
 
     const lock = document.createElement("span");
     const pinned = this.isPinned(i);
@@ -418,7 +426,14 @@ export class ChipList {
     lbl.className = "lbl";
     lbl.textContent = seg;
 
-    const kids = [lock, col, lbl];
+    const state = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    state.setAttribute("class", "smchip-state");
+    state.setAttribute("viewBox", "0 0 12 12");
+    state.setAttribute("aria-hidden", "true");
+    state.innerHTML = `<g fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path class="check" d="m2.5 6 2.25 2.25 4.75-4.5"/><path class="minus" d="M3.2 6h5.6"/>
+    </g>`;
+    const kids = [lock, col, state, lbl];
     if (w !== 1) {
       const badge = document.createElement("span");
       badge.className = "wbadge";
@@ -713,7 +728,7 @@ export class ChipList {
 
     const { input, fit } = this.makeInput("", "输入新词…");
     const box = document.createElement("div");
-    box.className = "smchip on editing"; // 新词默认开启：先长成绿的，写进去就是绿的
+    box.className = "smchip on editing"; // 新词默认开启
     box.dataset.insert = String(at);
     box.append(input);
 
@@ -878,7 +893,7 @@ export class ChipList {
     mask[i] = mask[i] ? 0 : 1;
     st.mask = mask;
     this.opts.writeMask(mask);
-    this.paintChips();   // 就地换色：绿↔红淡过去，不重建元素
+    this.paintChips();
     this.opts.after?.();
   }
 

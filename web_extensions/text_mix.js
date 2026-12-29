@@ -1,7 +1,7 @@
 // Text Mix（StringMixer / StringMixer5 / StringMixer7）—— 节点外壳界面
 //
 // 每格（按 3 / 5 / 7 版本数量）：
-//   原生多行文本框  →  下方一行两个按钮：[打开面板]  [本框启用：开 / 关]
+//   原生多行文本框  →  下方一行：[打开面板]  [拨杆 · 参与 / 不参与]
 // 最底下一行：分隔符
 //
 // 原生 enable_i、separator 控件被隐藏（值照旧随工作流保存和序列化，界面不显示）；
@@ -21,22 +21,30 @@ const STYLE_ID = "tmix-style";
 const CSS = `
 .tmix-row { display: flex; gap: 6px; width: 100%; height: ${ROW_H}px; box-sizing: border-box; padding: 0 8px; }
 .tmix-btn {
-  flex: 1 1 0; min-width: 0; height: ${ROW_H}px; box-sizing: border-box;
-  display: flex; align-items: center; justify-content: center; white-space: nowrap;
+  flex: 0 0 auto; min-width: 0; height: ${ROW_H}px; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 7px; white-space: nowrap;
   border: 1px solid rgba(255, 255, 255, .16); border-radius: 5px;
   background: rgba(255, 255, 255, .05); color: #d7dce3;
   font: inherit; font-size: 11px; font-weight: 600; line-height: 1; cursor: pointer;
   transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 .tmix-btn:hover { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .30); }
-.tmix-toggle.is-on {
-  background: rgba(46, 160, 67, .22); border-color: rgba(74, 222, 128, .75); color: #86efac;
+.tmix-toggle { margin-left: auto; min-width: 86px; justify-content: flex-start; }
+.tmix-toggle.is-off { color: #bfc5c6; }
+.tmix-toggle:focus-visible { outline: 1px solid #b1d1bc; outline-offset: 1px; }
+.tmix-track {
+  display: block; position: relative; flex: 0 0 23px; width: 23px; height: 12px;
+  border-radius: 7px; background: #4b5052; transition: background-color .15s ease;
 }
-.tmix-toggle.is-on:hover { background: rgba(46, 160, 67, .32); border-color: rgba(74, 222, 128, .9); }
-.tmix-toggle.is-off {
-  background: rgba(248, 81, 73, .15); border-color: rgba(248, 81, 73, .55); color: #fca5a5;
+.tmix-track::before {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 8px; height: 8px;
+  border-radius: 50%; background: #bac0c2; transition: transform .15s ease, background-color .15s ease;
 }
-.tmix-toggle.is-off:hover { background: rgba(248, 81, 73, .24); border-color: rgba(248, 81, 73, .75); }
+.tmix-toggle.is-on .tmix-track { background: #3d6451; }
+.tmix-toggle.is-on .tmix-track::before { transform: translateX(11px); background: #c4ddcb; }
+@media (prefers-reduced-motion: reduce) {
+  .tmix-btn, .tmix-track, .tmix-track::before { transition: none; }
+}
 .tmix-sepwrap {
   display: flex; flex-direction: column; width: 100%; box-sizing: border-box;
   height: ${SEP_H + SEP_PAD}px; padding: 0 8px ${SEP_PAD}px;
@@ -75,7 +83,8 @@ function decodeSeparator(s) {
 }
 
 function paintToggle(btn, on) {
-  btn.textContent = `本框启用：${on ? "开" : "关"}`;
+  btn.querySelector(".tmix-toggle-label").textContent = on ? "参与" : "不参与";
+  btn.setAttribute("aria-checked", String(on));
   btn.classList.toggle("is-on", on);
   btn.classList.toggle("is-off", !on);
 }
@@ -198,6 +207,14 @@ function setupNode(node) {
     toggleBtn.type = "button";
     toggleBtn.className = "tmix-btn tmix-toggle";
     toggleBtn.title = "关掉后这一格不参与合并；文字照旧可以编辑";
+    toggleBtn.setAttribute("role", "switch");
+    toggleBtn.setAttribute("aria-label", "本框参与合并");
+    const track = document.createElement("span");
+    track.className = "tmix-track";
+    track.setAttribute("aria-hidden", "true");
+    const toggleLabel = document.createElement("span");
+    toggleLabel.className = "tmix-toggle-label";
+    toggleBtn.append(track, toggleLabel);
     paintToggle(toggleBtn, Boolean(enableW.value));
     toggleBtn.addEventListener("click", (e) => {
       e.preventDefault();
