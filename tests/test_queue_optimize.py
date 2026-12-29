@@ -29,7 +29,8 @@ class OptimizeTests(unittest.TestCase):
         self.fixture = Path(self.tmp.name) / 'settings.json'
         self.fixture.write_text(json.dumps(self.settings), encoding='utf-8')
         p = patch.object(lib, 'workshop_dir', return_value=self.tmp.name)
-        self.addCleanup(p.stop); p.start()
+        self.addCleanup(p.stop)
+        p.start()
 
     def test_order_skip_cache_and_no_mutation(self):
         with patch.object(lib, '_chat_with_fallback', return_value=({'choices': [{'finish_reason':'stop', 'message':{'content':'Rain falls on wet pavement.'}}]}, 'off', '')) as chat:
@@ -87,9 +88,12 @@ class OptimizeTests(unittest.TestCase):
         from threading import Thread
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
-                self.send_response(302); self.send_header("Location", "http://127.0.0.1:1/leak"); self.end_headers()
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1:1/leak")
+                self.end_headers()
             def do_GET(self):
-                self.send_response(200); self.end_headers()
+                self.send_response(200)
+                self.end_headers()
                 self.wfile.write(b'{"choices":[{"message":{"content":"redirect should not be followed"},"finish_reason":"stop"}]}')
             def log_message(self, format, *args): pass
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
