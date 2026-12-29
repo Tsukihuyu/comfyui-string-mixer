@@ -1,7 +1,7 @@
 // Text Mix（StringMixer / StringMixer5 / StringMixer7）—— 节点外壳界面
 //
 // 每格（按 3 / 5 / 7 版本数量）：
-//   原生多行文本框  →  下方一行：[打开面板]  [拨杆 · 参与 / 不参与]
+//   原生多行文本框 → 固定一行：[打开面板] [自动优化预览] [拨杆 · 参与 / 不参与]
 // 最底下一行：分隔符
 //
 // 原生 enable_i、separator 控件被隐藏（值照旧随工作流保存和序列化，界面不显示）；
@@ -29,7 +29,8 @@ const CSS = `
   transition: background-color .15s ease, border-color .15s ease, color .15s ease;
 }
 .tmix-btn:hover { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .30); }
-.tmix-toggle { margin-left: auto; min-width: 86px; justify-content: flex-start; }
+.tmix-toggle { margin-left: auto; width: 86px; justify-content: space-between; }
+.tmix-toggle-label { margin-inline-start: auto; text-align: right; }
 .tmix-toggle.is-off { color: #bfc5c6; }
 .tmix-toggle:focus-visible { outline: 1px solid #b1d1bc; outline-offset: 1px; }
 .tmix-track {
@@ -40,8 +41,41 @@ const CSS = `
   content: ""; position: absolute; left: 2px; top: 2px; width: 8px; height: 8px;
   border-radius: 50%; background: #bac0c2; transition: transform .15s ease, background-color .15s ease;
 }
-.tmix-toggle.is-on .tmix-track { background: #3d6451; }
-.tmix-toggle.is-on .tmix-track::before { transform: translateX(11px); background: #c4ddcb; }
+.tmix-btn.is-on .tmix-track { background: #3d6451; }
+.tmix-btn.is-on .tmix-track::before { transform: translateX(11px); background: #c4ddcb; }
+.tmix-opt { display: flex; flex: 1 1 0; min-width: 0; container-type: inline-size; }
+.tmix-opt-inline { display: flex; gap: 4px; width: 100%; min-width: 0; }
+.tmix-opt-switch { padding: 0 5px; gap: 4px; }
+.tmix-opt-select {
+  min-width: 0; flex: 1 1 0; padding: 0 4px; display: block;
+  overflow: hidden; text-overflow: ellipsis; color-scheme: dark;
+}
+.tmix-opt-select option { color: #d7dce3; background: #232728; }
+.tmix-opt-compact { display: none; gap: 4px; padding: 0 5px; max-width: 100%; }
+.tmix-opt-compact-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tmix-opt-dot { width: 6px; height: 6px; border-radius: 50%; background: #8b9498; flex: none; }
+.tmix-opt-compact.is-on .tmix-opt-dot { background: #a3c9af; }
+.tmix-opt-caret { width: 8px; height: 8px; flex: none; }
+@container (max-width: 140px) {
+  .tmix-opt-inline { display: none; }
+  .tmix-opt-compact { display: flex; }
+}
+@container (max-width: 64px) {
+  .tmix-opt-caret { display: none; }
+}
+.tmix-opt-pop {
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: min(244px, calc(100vw - 16px));
+  padding: 9px; border: 1px solid #4b5152; border-radius: 8px;
+  background: #222526; color: #e1e6e4; box-shadow: 0 5px 16px #0006;
+  font: 12px/1.4 system-ui, sans-serif;
+}
+.tmix-opt-pop:popover-open { display: grid; gap: 8px; }
+.tmix-opt-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tmix-opt-pop-head b { font-weight: 650; }
+.tmix-opt-pop .tmix-btn { height: 25px; }
+.tmix-opt-pop label { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+.tmix-opt-pop label .tmix-opt-select { width: 100%; }
+.tmix-opt :focus-visible { outline: 1px solid #b1d1bc; outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .tmix-btn, .tmix-track, .tmix-track::before { transition: none; }
 }
@@ -169,6 +203,141 @@ function stopCanvasDrag(el) {
   }
 }
 
+// 独立的界面预览：用示例选项，不读取规则书，不发 LLM 请求，也不写进工作流。
+const OPT_PREVIEW_SKILLS = ["场景整理（示例）", "光影润色（示例）", "服饰细节与材质统一（示例）"];
+let optPopoverSerial = 0;
+
+function makeOptimizationPreview(index) {
+  const group = document.createElement("div");
+  group.className = "tmix-opt";
+  const hint = "提示词自动优化 · 界面预览，不会调用模型";
+  const state = { on: false, skill: "" };
+
+  const inline = document.createElement("div");
+  inline.className = "tmix-opt-inline";
+  const pop = document.createElement("div");
+  pop.className = "tmix-opt-pop";
+  pop.id = `tmix-opt-pop-${++optPopoverSerial}`;
+  pop.setAttribute("popover", "auto");
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-label", `第 ${index} 格自动优化设置`);
+  const button = (cls, label) => {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = `tmix-btn ${cls}`;
+    el.textContent = label;
+    return el;
+  };
+  const compact = button("tmix-opt-compact", "");
+  compact.setAttribute("aria-haspopup", "dialog");
+  compact.setAttribute("aria-controls", pop.id);
+  compact.setAttribute("popovertarget", pop.id);
+  compact.setAttribute("aria-expanded", "false");
+  // 图标只是区分状态与浮层入口；宽度不随开关改变。
+  compact.innerHTML = `<span class="tmix-opt-dot" aria-hidden="true"></span><span class="tmix-opt-compact-label"></span><svg class="tmix-opt-caret" viewBox="0 0 8 8" aria-hidden="true"><path d="m1.5 2.75 2.5 2.5 2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const compactLabel = compact.querySelector(".tmix-opt-compact-label");
+
+  const switches = [];
+  const selects = [];
+  function controls() {
+    const toggle = button("tmix-opt-switch", "");
+    const track = document.createElement("span");
+    track.className = "tmix-track";
+    track.setAttribute("aria-hidden", "true");
+    toggle.append(track, "自动优化");
+    toggle.title = hint;
+    toggle.setAttribute("role", "switch");
+    toggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      state.on = !state.on;
+      paint();
+    });
+    const select = document.createElement("select");
+    select.className = "tmix-btn tmix-opt-select";
+    select.setAttribute("aria-label", `第 ${index} 格使用的 Skill`);
+    select.add(new Option("选择 Skill", ""));
+    OPT_PREVIEW_SKILLS.forEach((name, i) => select.add(new Option(name, String(i))));
+    select.addEventListener("change", (e) => {
+      e.stopPropagation();
+      state.skill = select.value;
+      paint();
+    });
+    switches.push(toggle);
+    selects.push(select);
+    return { toggle, select };
+  }
+  function paint() {
+    for (const toggle of switches) {
+      toggle.classList.toggle("is-on", state.on);
+      toggle.setAttribute("aria-checked", String(state.on));
+    }
+    const choice = OPT_PREVIEW_SKILLS[state.skill] || "未选 Skill";
+    for (const select of selects) {
+      select.value = state.skill;
+      select.title = choice;
+    }
+    compact.classList.toggle("is-on", state.on);
+    compactLabel.textContent = state.on ? "优化开" : "优化关";
+    compact.setAttribute("aria-label", `自动优化${state.on ? "开" : "关"}，${choice}，打开设置`);
+    compact.title = `${hint} · ${choice}`;
+  }
+
+  const wide = controls();
+  const narrow = controls();
+  inline.append(wide.toggle, wide.select);
+  const head = document.createElement("div");
+  head.className = "tmix-opt-pop-head";
+  const heading = document.createElement("b");
+  heading.textContent = "优化设置";
+  const close = button("tmix-opt-close", "完成");
+  head.append(heading, close);
+  const label = document.createElement("label");
+  label.append("Skill", narrow.select);
+  pop.append(head, narrow.toggle, label);
+
+  let frame = 0;
+  // 浏览器负责开关、点空白和 Escape；画布移动时关闭已脱离锚点的浮层。
+  compact.addEventListener("click", (e) => e.stopPropagation());
+  pop.addEventListener("toggle", () => {
+    cancelAnimationFrame(frame);
+    const opened = pop.matches(":popover-open");
+    compact.setAttribute("aria-expanded", String(opened));
+    if (!opened) return;
+    const anchor = compact.getBoundingClientRect();
+    const rowRight = group.parentElement.getBoundingClientRect().right;
+    const left = Math.max(8, Math.min(rowRight, window.innerWidth - 8) - pop.offsetWidth);
+    const top = anchor.bottom + 5 + pop.offsetHeight <= window.innerHeight - 8
+      ? anchor.bottom + 5 : Math.max(8, anchor.top - pop.offsetHeight - 5);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+    narrow.toggle.focus({ preventScroll: true });
+    const watchAnchor = () => {
+      if (!pop.isConnected || !pop.matches(":popover-open")) return;
+      const rect = compact.getBoundingClientRect();
+      if (!rect.width || Math.abs(rect.left - anchor.left) > 1 ||
+          Math.abs(rect.top - anchor.top) > 1 || Math.abs(rect.width - anchor.width) > 1) {
+        pop.hidePopover();
+        return;
+      }
+      frame = requestAnimationFrame(watchAnchor);
+    };
+    frame = requestAnimationFrame(watchAnchor);
+  });
+  close.addEventListener("click", (e) => {
+    e.stopPropagation();
+    pop.hidePopover();
+    compact.focus({ preventScroll: true });
+  });
+  stopCanvasDrag(pop);
+  // 保留按钮、下拉和浮层的浏览器默认键盘行为，不让按键冒泡给 ComfyUI 的画布快捷键。
+  for (const event of ["keydown", "keyup"]) {
+    group.addEventListener(event, (e) => e.stopPropagation());
+  }
+  group.append(inline, compact, pop);
+  paint();
+  return group;
+}
+
 function setupNode(node) {
   if (node.__tmix) return;
   const count = NODE_COUNTS[node.type];
@@ -226,7 +395,7 @@ function setupNode(node) {
       app.graph?.change?.();
     });
 
-    row.append(panelBtn, toggleBtn);
+    row.append(panelBtn, makeOptimizationPreview(i), toggleBtn);
 
     const rowWidget = node.addDOMWidget(`tmix_row_${i}`, "tmix_row", row, { serialize: false, margin: ROW_MARGIN });
     rowWidget.serialize = false;
