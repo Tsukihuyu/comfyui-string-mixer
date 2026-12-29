@@ -28,5 +28,6 @@ jobs:
         run: |
           python tests/test_edit_segment.py
           python tests/test_pins.py
+          python tests/test_queue_optimize.py
           python tests/test_reservoir.py
           python tests/test_split_guard.py

@@ -346,22 +346,29 @@ def _chat_payload(model, messages, reasoning, max_tokens=1200):
     return body
 
 
-def _post_json(url, body, key, timeout):
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # Never forward a queued prompt or Authorization header to a redirect target.
+
+
+def _post_json(url, body, key, timeout, *, allow_redirects=True):
     data = json.dumps(body).encode("utf-8")
     req = urllib.request.Request(url, data=data)
     req.add_header("Content-Type", "application/json")
     if key:
         req.add_header("Authorization", "Bearer " + key)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    opener = urllib.request.urlopen if allow_redirects else urllib.request.build_opener(_NoRedirect()).open
+    with opener(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
 
-def _chat_with_fallback(base, model, key, messages, level, max_tokens, timeout=600):
+def _chat_with_fallback(base, model, key, messages, level, max_tokens, timeout=600, *, allow_redirects=True):
     """POST {base}/chat/completions。Qwen3.8 那种只认 low/medium/xhigh 的模板遇到 5xx + 模板报错时，
     把 high 降成 medium 重试一次。返回 (json, 实际 level, note)；失败抛 RuntimeError(说明)。"""
 
     def attempt(lv):
-        return _post_json(base + "/chat/completions", _chat_payload(model, messages, lv, max_tokens), key, timeout)
+        return _post_json(base + "/chat/completions", _chat_payload(model, messages, lv, max_tokens), key, timeout,
+                          allow_redirects=allow_redirects)
 
     try:
         return attempt(level), level, ""
@@ -757,6 +764,11 @@ def llm_edit(payload):
 # --------------------------------------------------------------------------- 路由
 if PromptServer is not None:
     _routes = PromptServer.instance.routes
+
+    @_routes.get("/text_mix/optimization/skills")
+    async def _text_mix_optimization_skills(request):
+        from .mix_optimize import catalog
+        return web.json_response(await asyncio.to_thread(catalog))
 
     @_routes.get("/text_mix/bootstrap")
     async def _text_mix_bootstrap(request):

@@ -1,8 +1,9 @@
 # Prompt rulebooks
 
-Skill Writer and Skill Layout have been retired. This directory is retained for
-existing user rulebooks; upgrading does not migrate or delete them. The Text Mix
-optimization UI preview does not currently read these rulebooks or call an LLM.
+Skill Writer and Skill Layout have been retired. Text Mix 3/5/7 can run a rulebook
+when the workflow executes. It reads bundled rulebooks here and custom rulebooks
+from `prompt-workshop/skills/` under the ComfyUI user directory. A custom rulebook
+with the same folder ID takes precedence. Existing user rulebooks are not deleted.
 
 Each rulebook lives at `skills/<name>/SKILL.md`. An optional `meta.json` provides
 metadata such as `display_name`, `language`, and `notes`. The empty `demo/` shows the

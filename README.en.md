@@ -24,10 +24,12 @@ It is a small toolkit that grew out of real use. I hope it makes your ComfyUI wo
 
 ## Changelog
 
-### Unreleased — Skill Writer and Skill Layout retired (breaking change)
+### 4.0.0 — Queue-time optimization and clearer switches
 
-- Removed `SkillPromptOptimizer` (Skill Writer) and `SkillPromptLayoutCompiler` (Skill Layout), without compatibility stubs. Existing workflows that use them will report missing nodes; use a pre-retirement version to run those workflows unchanged.
-- Existing workflows, rulebooks, and local configuration are not migrated or deleted. The Text Mix panel still supports manual LLM editing; automatic optimization is a UI preview and does not run when a workflow is queued.
+- **Text Mix 3/5/7**: choose a Skill per box and optimize during execution, before merging. Only participating, non-empty boxes are processed. Original text stays intact, unchanged successful results are reused, and the panel shows what was actually merged. Includes a [TAG-to-English-caption example](skillprompt/skills/tag-to-caption/SKILL.md).
+- **UI**: right-aligned participation labels and 360 px minimum Mix width, with no height jump when switching. Prompt chips use a muted green check or gray dash; weights and pins keep separate markers.
+- **Fix**: Prompt Toggle and Text Gate Toggle restore saved per-chip locks on workflow load and continue to protect locked chips from deletion.
+- **Breaking change**: Skill Writer (`SkillPromptOptimizer`) and Skill Layout (`SkillPromptLayoutCompiler`) were removed. Use 3.3.0 to run workflows that reference those nodes unchanged. Existing workflows, rulebooks, and configuration are not deleted. Per-box optimization does not compile layouts.
 
 ### 3.3.0 — Prompt Cleaner: port-only input + sentence-punctuation dedupe
 
@@ -185,7 +187,7 @@ This is Text Gate combined with Prompt Toggle. It receives upstream text *and* s
 Its defining behaviour: **the node decides by whether you have interfered with the text, not merely by whether the box is empty.**
 
 - **Follow automatically**: untouched text is replaced by the latest upstream text on every run.
-- **Per-chip switches**: click a chip to enable or disable it; a disabled chip stays in place and can be switched back on. The switch fades between green and red (0.28 s), so you can see the node react.
+- **Per-chip switches**: click a chip to enable or disable it; a disabled chip stays in place and can be switched back on. A green check marks an included chip; a gray dash marks an excluded one.
 - **Edit a chip in place**: double-click a chip and it becomes an input box; Enter (or clicking elsewhere) replaces only that segment — every other character and delimiter stays put. `Esc` cancels, clearing it deletes the segment.
 - **Insert on double-click in empty space**: double-click the empty space next to the chips (between them, at the end of a row, or below them) and a new segment is inserted at the nearest gap — on by default, and only one delimiter is added. Hovering the empty space shows a thin line marking the insertion point.
 - **Per-chip lock**: the small padlock at the far left of a chip is the highest authority. A pinned segment cannot be deleted with ×, emptied by hand, removed by the ✕ clear, overwritten by an upstream text, or duplicated by reservoir absorbing. Locking protects against deletion only — it does not force the segment into the output. When new text arrives, a pinned word follows the new text's position if present there, and is appended to the very end if absent.
@@ -248,11 +250,14 @@ output: masterpiece, 1girl, blue hair, kimono, smile, cinematic light
 
 ![Text Mix 3](docs/images/04-mix-3.png)
 
+[View the automatic optimization result comparison](docs/images/text-mix-optimization-result.png)
+
 **Break a prompt into boxes that each mind their own business — and give every box a picker panel.**
 
 A complete prompt carries quality words, subject, outfit, environment and lighting; keep it all in one box and every edit means hunting through the whole thing. Text Mix 3 / 5 / 7 splits it into 3, 5 or 7 independent boxes:
 
-- **Edit separately, switch separately**: each box has a `本框启用：开|关` toggle (green / red) — off means the box is skipped in the merge, its text stays editable.
+- **Participation**: switch each box on or off independently. An excluded box still remains editable.
+- **Automatic optimization**: enable it, select a Skill, then run the workflow. During execution, only participating, non-empty boxes are sent to the active LLM profile from the panel. Text arriving through the upstream port passes through unchanged. Check the switches and the endpoint before running an imported workflow: the selected service receives the rulebook and the box text. The panel shows the latest result; errors identify the box and leave the original text intact.
 - **Upstream input is a pure port** (`input_string`; unconnected = empty). Merge order is fixed: external input → box 1 → …
 - **Custom separator** on the bottom row (literal `\n` / `\t` decode to newline / tab).
 - Old workflows' `widgets_values` are migrated automatically; output is unchanged.
@@ -281,7 +286,7 @@ A complete prompt carries quality words, subject, outfit, environment and lighti
 ```
 external: (empty)
 box 1: masterpiece, best quality
-box 2: 1girl, blue hair        ← off (red)
+box 2: 1girl, blue hair        ← excluded
 box 3: cherry blossoms, soft light
 separator: ", "
 output: masterpiece, best quality, cherry blossoms, soft light

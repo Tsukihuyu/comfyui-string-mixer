@@ -11,8 +11,12 @@ __set(n, "box_2", "1girl, blue hair, kimono");
 __set(n, "box_3", "cinematic lighting, film grain, 35mm");
 __set(n, "separator", ", ");
 await __wait(800);
-// 第 2 格点一下「本框启用」按钮 → 变成红色「关」（按钮自己会染色）
+// 拉宽展示完整的示例名称；第二格不参与，第一格只预览自动优化控件。
+n.setSize([490, n.size[1]]);
 document.querySelectorAll(".tmix-toggle")[1].click();
+const select = document.querySelector(".tmix-opt-inline .tmix-opt-select");
+select.value = "tag-to-caption";
+select.dispatchEvent(new Event("change", { bubbles: true }));
 await __wait(400);
 
 app.canvas.setDirty(true, true);

@@ -33,7 +33,7 @@ const only = process.argv[2] || "";
 fs.mkdirSync(OUT, { recursive: true });
 
 // ---------------------------------------------------------------- 启动浏览器
-const profile = path.join(HERE, ".profile");
+const profile = process.env.SHOT_PROFILE || path.join(HERE, ".profile");
 const edge = spawn(
   EDGE,
   [
@@ -225,5 +225,7 @@ for (const file of scenes) {
 }
 
 console.log(report.join("\n"));
+await Promise.race([cdp("Browser.close").catch(() => {}), sleep(750)]);
 ws.close();
 edge.kill();
+process.exit(0);

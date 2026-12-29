@@ -1,5 +1,5 @@
 // 💥 提示词炸词 / Prompt Toggle —— 10 段，关掉 4 段
-// 想说明：标点切开、逐段开关，关掉的留在原地（红色），不是删掉重写。
+// 关掉的词片留在原地，用短横标记；词没有被删除。
 app.graph.clear();
 const n = LiteGraph.createNode("PromptToggle");
 app.graph.add(n);
@@ -13,7 +13,8 @@ await __setText(
 );
 await __wait(1000);
 
-const chips = __clickAll(".pfl-chip");
+const chips = __clickAll(".smchip");
+if (chips.length !== 10) throw new Error(`预期 10 颗词片，实际 ${chips.length}`);
 [1, 5, 7, 8].forEach((i) => chips[i]?.click());
 await __wait(900);
 

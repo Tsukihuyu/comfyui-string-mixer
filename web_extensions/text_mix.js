@@ -9,6 +9,7 @@
 // 三个版本共用这一份代码，只差框数。
 
 import { app } from "../../scripts/app.js";
+import { api } from "../../scripts/api.js";
 
 const NODE_COUNTS = { StringMixer: 3, StringMixer5: 5, StringMixer7: 7 };
 const ROW_H = 20; // 按钮行高度
@@ -149,7 +150,7 @@ function ensurePanelHost() {
 
 function postToPanel(msg) {
   try {
-    tmixPanel.frame?.contentWindow?.postMessage(msg, "*");
+    tmixPanel.frame?.contentWindow?.postMessage(msg, window.location.origin);
   } catch {}
 }
 
@@ -158,7 +159,7 @@ function onPanelMessage(e) {
   const d = e.data || {};
   if (d.type === "tmix:ready") {
     tmixPanel.ready = true;
-    if (tmixPanel.box) postToPanel({ type: "tmix:init", boxKey: tmixPanel.box.boxKey, text: tmixPanel.box.text0() });
+    if (tmixPanel.box) postToPanel({ type: "tmix:init", boxKey: tmixPanel.box.boxKey, text: tmixPanel.box.text0(), optimization: tmixPanel.box.result() });
     return;
   }
   if (d.type === "tmix:close") {
@@ -193,9 +194,10 @@ function openPanel(node, index) {
     boxW: row.boxW,
     boxKey: `${node.id}:${index}`,
     text0: () => String(row.boxW.value ?? ""),
+    result: () => st.results.get(index) || null,
   };
   tmixPanel.host.style.display = "block";
-  if (tmixPanel.ready) postToPanel({ type: "tmix:init", boxKey: tmixPanel.box.boxKey, text: tmixPanel.box.text0() });
+  if (tmixPanel.ready) postToPanel({ type: "tmix:init", boxKey: tmixPanel.box.boxKey, text: tmixPanel.box.text0(), optimization: tmixPanel.box.result() });
 }
 
 function stopCanvasDrag(el) {
@@ -204,20 +206,69 @@ function stopCanvasDrag(el) {
   }
 }
 
-// 独立的界面预览：用示例选项，不读取规则书，不发 LLM 请求，也不写进工作流。
-const OPT_PREVIEW_SKILLS = [
-  ["tag-to-caption", "TAG 转自然语言（示例）"],
-  ["scene-demo", "场景整理（示例）"],
-  ["light-demo", "光影润色（示例）"],
-  ["clothing-demo", "服饰细节与材质统一（示例）"],
-];
+const OPT_SKILLS_URL = "/text_mix/optimization/skills";
+const OPT_PROPERTY = "tmix_optimization";
+let optSkills = null, optSkillsRequest = null;
 let optPopoverSerial = 0;
+const optimizationRecipients = new Map();
+api.addEventListener("executed", ({ detail }) => {
+  const output = detail?.output;
+  const token = output?.tmix_optimization_recipient?.[0];
+  if (typeof token !== "string") return;
+  const node = optimizationRecipients.get(token)?.deref();
+  if (!node) { optimizationRecipients.delete(token); return; }
+  const results = output.tmix_optimization;
+  if (!Array.isArray(results)) return;
+  node.__tmix.results = new Map(results.map(item => [item.index, item]));
+  if (tmixPanel.box?.node === node) postToPanel({ type: "tmix:optimization", result: tmixPanel.box.result() });
+});
 
-function makeOptimizationPreview(index) {
+function loadOptimizationSkills(refresh = false) {
+  if (optSkills && !refresh) return Promise.resolve(optSkills);
+  if (!optSkillsRequest) {
+    optSkillsRequest = fetch(OPT_SKILLS_URL, { cache: "no-store" }).then(async (res) => {
+      if (!res.ok) throw new Error("Skill 列表不可用");
+      const items = await res.json();
+      optSkills = Array.isArray(items) ? items.filter(x => typeof x?.id === "string" && typeof x.name === "string") : [];
+      return optSkills;
+    }).finally(() => { optSkillsRequest = null; });
+  }
+  return optSkillsRequest;
+}
+
+function optimizationPlan(node) {
+  const saved = node.properties?.[OPT_PROPERTY] || {};
+  const plan = {};
+  for (const { index } of node.__tmix?.rows || []) {
+    const config = saved[index];
+    if (config?.on === true) plan[index] = typeof config.skill === "string" ? config.skill : "";
+  }
+  if (!Object.keys(plan).length) return "";
+  plan._ui = node.__tmix.recipient;
+  return JSON.stringify(plan);
+}
+
+function makeOptimizationControls(node, index) {
   const group = document.createElement("div");
   group.className = "tmix-opt";
-  const hint = "提示词自动优化 · 界面预览，不会调用模型";
+  const hint = "排队执行时按 Skill 优化参与合并的非空文本；使用面板当前 LLM 配置，不覆盖原文";
   const state = { on: false, skill: "" };
+  let skills = [];
+  const store = () => {
+    node.properties ||= {};
+    const saved = node.properties[OPT_PROPERTY] || {};
+    node.properties[OPT_PROPERTY] = { ...saved, [index]: { ...state } };
+    app.graph?.change?.();
+  };
+  const sync = () => {
+    const saved = node.properties?.[OPT_PROPERTY]?.[index];
+    state.on = saved?.on === true;
+    state.skill = typeof saved?.skill === "string" ? saved.skill : "";
+    paint();
+  };
+  const refresh = (force = false) => {
+    void loadOptimizationSkills(force).then(items => { skills = items; paint(); }).catch(() => {});
+  };
 
   const inline = document.createElement("div");
   inline.className = "tmix-opt-inline";
@@ -256,16 +307,17 @@ function makeOptimizationPreview(index) {
     toggle.addEventListener("click", (e) => {
       e.stopPropagation();
       state.on = !state.on;
+      store();
       paint();
     });
     const select = document.createElement("select");
     select.className = "tmix-btn tmix-opt-select";
     select.setAttribute("aria-label", `第 ${index} 格使用的 Skill`);
-    select.add(new Option("选择 Skill", ""));
-    for (const [id, name] of OPT_PREVIEW_SKILLS) select.add(new Option(name, id));
+    select.addEventListener("focus", () => refresh(true));
     select.addEventListener("change", (e) => {
       e.stopPropagation();
       state.skill = select.value;
+      store();
       paint();
     });
     switches.push(toggle);
@@ -277,8 +329,14 @@ function makeOptimizationPreview(index) {
       toggle.classList.toggle("is-on", state.on);
       toggle.setAttribute("aria-checked", String(state.on));
     }
-    const choice = OPT_PREVIEW_SKILLS.find(([id]) => id === state.skill)?.[1] || "未选 Skill";
+    const selected = skills.find(({ id }) => id === state.skill);
+    const choice = selected?.name || (state.skill ? `缺少 Skill：${state.skill}` : "未选 Skill");
+    const options = [{ id: "", name: "选择 Skill" }, ...skills];
+    if (state.skill && !selected) options.push({ id: state.skill, name: choice });
     for (const select of selects) {
+      if (select.options.length !== options.length || options.some((o, i) => select.options[i]?.value !== o.id || select.options[i]?.text !== o.name)) {
+        select.replaceChildren(...options.map(o => new Option(o.name, o.id)));
+      }
       select.value = state.skill;
       select.title = choice;
     }
@@ -340,8 +398,9 @@ function makeOptimizationPreview(index) {
     group.addEventListener(event, (e) => e.stopPropagation());
   }
   group.append(inline, compact, pop);
-  paint();
-  return group;
+  sync();
+  refresh();
+  return { group, sync };
 }
 
 function setupNode(node) {
@@ -350,7 +409,23 @@ function setupNode(node) {
   if (!count) return;
   injectStyle();
 
-  const st = (node.__tmix = { count, rows: [], sepInput: null, onOpenPanel: null });
+  const st = (node.__tmix = { count, rows: [], sepInput: null, results: new Map() });
+  const configWidget = getWidget(node, "optimization");
+  if (configWidget) {
+    configWidget.hidden = true;
+    // Only the API prompt needs this input; the workflow stores settings in node.properties.
+    configWidget.serialize = false;
+    configWidget.serializeValue = () => optimizationPlan(node);
+  }
+  // Runtime-only recipient: cached events can arrive before ComfyUI registers the queued workflow.
+  // A fresh token per node instance prevents results from leaking to another graph with the same node ID.
+  st.recipient = Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(16).padStart(8, "0")).join("");
+  optimizationRecipients.set(st.recipient, new WeakRef(node));
+  const onRemoved = node.onRemoved;
+  node.onRemoved = function () {
+    optimizationRecipients.delete(st.recipient);
+    return onRemoved?.apply(this, arguments);
+  };
 
   for (let i = 1; i <= count; i++) {
     const boxW = getWidget(node, `box_${i}`);
@@ -401,14 +476,15 @@ function setupNode(node) {
       app.graph?.change?.();
     });
 
-    row.append(panelBtn, makeOptimizationPreview(i), toggleBtn);
+    const optimization = makeOptimizationControls(node, i);
+    row.append(panelBtn, optimization.group, toggleBtn);
 
     const rowWidget = node.addDOMWidget(`tmix_row_${i}`, "tmix_row", row, { serialize: false, margin: ROW_MARGIN });
     rowWidget.serialize = false;
     // 实测：可见高度 = computeSize + 4 − 2*margin，占位高度 = computeSize + 4
     rowWidget.computeSize = (width) => [width ?? 260, ROW_H];
 
-    st.rows.push({ index: i, boxW, enableW, rowWidget, toggleBtn });
+    st.rows.push({ index: i, boxW, enableW, rowWidget, toggleBtn, optimization });
   }
 
   // ---- 分隔符行（自绘，隐藏原生 separator 控件）
@@ -492,7 +568,10 @@ function setupNode(node) {
 function syncFromWidgets(node) {
   const st = node.__tmix;
   if (!st) return;
-  for (const r of st.rows) paintToggle(r.toggleBtn, Boolean(r.enableW.value));
+  for (const r of st.rows) {
+    paintToggle(r.toggleBtn, Boolean(r.enableW.value));
+    r.optimization.sync();
+  }
   const sepW = getWidget(node, "separator");
   if (st.sepInput && sepW) st.sepInput.value = String(sepW.value ?? "");
 }

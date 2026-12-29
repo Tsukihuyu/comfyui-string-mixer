@@ -1,0 +1,12 @@
+#optimization-result-btn[hidden] { display: none; }
+#optimization-result {
+  width: min(760px, calc(100vw - 32px)); max-height: 85vh; box-sizing: border-box;
+  padding: 16px; color: #e8e9eb; background: #232629; border: 1px solid #52575a; border-radius: 10px;
+}
+#optimization-result::backdrop { background: #0009; }
+#optimization-result form { display: flex; align-items: center; justify-content: space-between; }
+#optimization-result-meta { color: #a9b3b8; margin-top: 6px; }
+.optimization-result-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.optimization-result-pair section { min-width: 0; }
+.optimization-result-pair h3 { font-size: 13px; margin: 10px 0 6px; }
+.optimization-result-pair pre { background: #17191b; border-radius: 6px; padding: 10px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }

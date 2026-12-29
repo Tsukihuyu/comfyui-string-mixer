@@ -5,6 +5,7 @@
 import json
 import re
 
+from . import mix_optimize
 from .textscan import PROTECTED_TOKEN_RE, _split_segments  # noqa: F401
 
 # 每格文本框空着时显示的占位提示（前端也认 INPUT_TYPES 里的 placeholder）
@@ -29,7 +30,10 @@ class _StringMixerBase:
         # 上游输入是纯端口：不接线就没有（按空处理），没有可手填的文本框
         return {
             "required": required,
-            "optional": {"input_string": ("STRING", {"forceInput": True})},
+            "optional": {
+                "input_string": ("STRING", {"forceInput": True}),
+                "optimization": ("STRING", {"default": ""}),
+            },
         }
 
     RETURN_TYPES = ("STRING",)
@@ -37,6 +41,7 @@ class _StringMixerBase:
     FUNCTION = "merge"
     CATEGORY = "String-Mixer"
     OUTPUT_NODE = False
+    HAS_INTERMEDIATE_OUTPUT = True  # Keep result details on cached graph runs.
 
     @staticmethod
     def _decode_separator(s):
@@ -45,22 +50,33 @@ class _StringMixerBase:
             return ""
         return s.replace("\\n", "\n").replace("\\t", "\t")
 
-    def merge(self, separator, input_string=None, **kwargs):
-        segments = []
-        # (文本, 是否开启)，按合并顺序：上游输入优先，随后 Box 1..N
-        candidates = []
-        if input_string is not None:
-            candidates.append((input_string, True))
+    @classmethod
+    def IS_CHANGED(cls, optimization="", **kwargs):
+        try:
+            return mix_optimize.fingerprint(optimization, cls.BOX_COUNT, kwargs)
+        except RuntimeError:
+            # Let merge raise the actionable error instead of reusing a previous execution.
+            return float("nan")
+
+    def merge(self, separator, input_string=None, optimization="", **kwargs):
+        jobs, profile = mix_optimize.resolve(optimization, self.BOX_COUNT, kwargs)
+        replacements, report = {}, []
+        for i, sid, raw, rules in jobs:
+            try:
+                result, cached = mix_optimize.optimize(sid, raw, rules, profile)
+            except RuntimeError as exc:
+                raise RuntimeError(f"文本混合第 {i} 格 · {sid}：{exc}") from None
+            replacements[i] = result
+            report.append({"index": i, "skill": sid, "original": raw, "text": result, "cached": cached})
+        segments = [str(input_string).strip()] if input_string is not None else []
         for i in range(1, self.BOX_COUNT + 1):
-            candidates.append(
-                (kwargs.get(f"box_{i}", ""), kwargs.get(f"enable_{i}", False))
-            )
-        for text, enabled in candidates:
-            if enabled and text:
-                trimmed = str(text).strip()
-                if trimmed:  # 空 / 纯空格一律跳过
-                    segments.append(trimmed)
-        return (self._decode_separator(separator).join(segments),)
+            if kwargs.get(f"enable_{i}", False):
+                segments.append(replacements.get(i, str(kwargs.get(f"box_{i}") or "").strip()))
+        out = (self._decode_separator(separator).join(text for text in segments if text),)
+        if not report:
+            return out
+        return {"ui": {"tmix_optimization": report, "tmix_optimization_recipient": mix_optimize.recipient(optimization)},
+                "result": out}
 
 
 class StringMixer(_StringMixerBase):

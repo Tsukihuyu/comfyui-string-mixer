@@ -26,7 +26,9 @@ await __wait(600);
 await __idle();
 await __wait(1500);
 
-n.__tgs.list.querySelectorAll(".tgs-chip")[2]?.click(); // 关掉 1girl
+const chip = n.__tgs.list.querySelectorAll(".smchip")[2];
+if (!chip) throw new Error("找不到第三颗词片");
+chip.click(); // 关掉 1girl
 await __wait(600);
 n.__tgs.lockBtn.click(); // 再加一道手动锁
 await __wait(600);

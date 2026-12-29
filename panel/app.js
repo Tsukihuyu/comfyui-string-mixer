@@ -2835,10 +2835,25 @@ function applyBoxInit(d) {
   renderAll();
 }
 
+const optResultBtn = document.getElementById("optimization-result-btn");
+const optResultDialog = document.getElementById("optimization-result");
+optResultBtn.addEventListener("click", () => optResultDialog.showModal());
+function showOptimizationResult(result) {
+  optResultBtn.hidden = !result;
+  if (!result && optResultDialog.open) optResultDialog.close();
+  document.getElementById("optimization-result-meta").textContent = result ? `${result.skill} · ${result.cached ? "复用结果" : "已优化"}` : "";
+  document.getElementById("optimization-result-original").textContent = result?.original || "";
+  document.getElementById("optimization-result-text").textContent = result?.text || "";
+}
 window.addEventListener("message", (e) => {
+  if (e.source !== window.parent || e.origin !== window.location.origin) return;
   const d = e.data;
   if (!d || typeof d !== "object") return;
-  if (d.type === "tmix:init") applyBoxInit(d);
+  if (d.type === "tmix:init") {
+    if (optResultDialog.open) optResultDialog.close();
+    applyBoxInit(d);
+    showOptimizationResult(d.optimization);
+  } else if (d.type === "tmix:optimization") showOptimizationResult(d.result);
 });
 
 async function init() {
