@@ -200,7 +200,7 @@ export class ChipList {
     this.gapBar = null;     // 空白处双击插入的悬停竖线
     this.gapAt = -1;
     // 逐词锁：按归一化词键存（不是位置），所以文本重排/去重之后锁还认得住那个词
-    this.pins = new Set(Array.isArray(opts.readPins?.()) ? opts.readPins() : []);
+    this.restorePins();
     ensureChipStyles();
     if (opts.list) {
       opts.list.classList.add("sm-list");
@@ -245,6 +245,12 @@ export class ChipList {
   }
 
   // ---------------------------------------------------------------- 逐词锁
+
+  // 节点创建时 properties 可能还没有从工作流载入；onConfigure 后才以存档为准。
+  restorePins() {
+    const keys = this.opts.readPins?.();
+    this.pins = new Set(Array.isArray(keys) ? keys : []);
+  }
 
   // 这一段是不是被钉住了。键由后端给（st.keys），前端不自己算，避免两套归一化漂移。
   isPinned(i) {

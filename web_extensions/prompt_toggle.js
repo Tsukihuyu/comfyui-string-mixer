@@ -58,7 +58,7 @@ function writeMask(node, arr) {
 function readPins(node) {
   try {
     const v = JSON.parse(node.properties?.prompt_toggle_pins || "[]");
-    return Array.isArray(v) ? v.map((x) => String(x)) : [];
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.length > 0) : [];
   } catch {
     return [];
   }
@@ -432,10 +432,11 @@ function setupNode(node) {
     return r;
   };
 
-  // 恢复工作流：控件值在 onConfigure 里才落位，这里重新读一次 mask 再渲染
+  // 恢复工作流：原生 configure 写入控件值和 properties 后，再读回锁与开关。
   const onConfigure = node.onConfigure;
   node.onConfigure = function (info) {
     const r = onConfigure?.apply(this, arguments);
+    this.__pt?.chips?.restorePins();
     const stored = readMask(this);
     if (stored.length && this.__pt) this.__pt.mask = stored;
     refreshSegments(this);

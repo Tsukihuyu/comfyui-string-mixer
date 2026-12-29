@@ -251,7 +251,7 @@ function writeMask(node, arr) {
 function readPins(node) {
   try {
     const v = JSON.parse(node.properties?.tgs_pins || "[]");
-    return Array.isArray(v) ? v.map((x) => String(x)) : [];
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.length > 0) : [];
   } catch {
     return [];
   }
@@ -1162,6 +1162,7 @@ function setupNode(node) {
     const r = onConfigure?.apply(this, arguments);
     const s = this.__tgs;
     if (s) {
+      s.chips?.restorePins();
       s.mask = readMask(this);
       s.segs = []; // 让 refreshSegments 走「按存档位置沿用」那条路
       s.baseline = propStr(this, "tgs_base");
