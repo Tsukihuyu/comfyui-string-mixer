@@ -212,15 +212,15 @@ def _fmt_weight(w):
 
 
 
-def _split_tags(text):
-    """按逗号切成标签（括号内的逗号视为标签的一部分），去首尾空白、丢空段。"""
+def _split_tags(text, separators=","):
+    """按指定分隔符切标签，圆括号内不拆分；去首尾空白、丢空段。"""
     tags, buf, depth = [], [], 0
     for ch in text:
         if ch == "(":
             depth += 1
         elif ch == ")":
             depth = max(0, depth - 1)
-        if ch == "," and depth == 0:
+        if ch in separators and depth == 0:
             tags.append("".join(buf))
             buf = []
         else:
@@ -229,13 +229,31 @@ def _split_tags(text):
     return [t.strip() for t in tags if t.strip()]
 
 
+def _delete_key(word):
+    """仅供整项删除比较；不影响实际渲染或现有去重键。"""
+    return " ".join(word.replace("_", " ").casefold().split())
+
+
+def _parse_delete_items(text):
+    keys = set()
+    for line in (text or "").splitlines():
+        for tag in _split_tags(line, separators=",，"):
+            word, _ = parse_weight_tag(tag)
+            key = _delete_key(word)
+            if key:
+                keys.add(key)
+    return keys
+
+
 def _render_tags(chunk, seen, clean_weights, weight_mode,
-                 min_weight, max_weight, dedupe, fmt):
-    """处理一段普通文本：切标签 -> 清洗 -> 去重（共享 seen）-> 格式化，返回渲染项列表。"""
+                 min_weight, max_weight, dedupe, fmt, delete_keys):
+    """切标签 -> 整项删除 -> 清洗 -> 去重（共享 seen）-> 格式化。"""
     out = []
     for tag in _split_tags(chunk):
+        word, w = parse_weight_tag(tag) if clean_weights or delete_keys else (tag, 1.0)
+        if delete_keys and _delete_key(word) in delete_keys:
+            continue
         if clean_weights:
-            word, w = parse_weight_tag(tag)
             if weight_mode == "strip_all":
                 rendered = word
             else:
@@ -340,16 +358,16 @@ def dedupe_punct(line):
 
 
 def _render_line(line, seen, clean_weights, weight_mode,
-                 min_weight, max_weight, dedupe, fmt):
-    """处理一行普通文本：先标点归并（format 开时），再切标签 / 清洗 / 去重 / 格式化。"""
+                 min_weight, max_weight, dedupe, fmt, delete_keys):
+    """先按原规则归并标点，再拆词项、整项删除和常规清洗。"""
     if fmt:
         line = dedupe_punct(line)
     return _render_tags(line, seen, clean_weights, weight_mode,
-                        min_weight, max_weight, dedupe, fmt)
+                        min_weight, max_weight, dedupe, fmt, delete_keys)
 
 
 def sanitize_prompt(text, clean_weights=True, weight_mode="normalize",
-                    min_weight=0.1, max_weight=8.0, dedupe=True, fmt=True):
+                    min_weight=0.1, max_weight=8.0, dedupe=True, fmt=True, delete_items=""):
     """三段管线：权重清洗 -> 去重 -> 格式化。保序（幸存项相对顺序 == 原顺序）。
 
     换行是硬边界：按行处理，行内用 ", " 连接词项，行间保留 "\n"，空行删掉
@@ -371,6 +389,7 @@ def sanitize_prompt(text, clean_weights=True, weight_mode="normalize",
     if not text:
         return ""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
+    delete_keys = _parse_delete_items(delete_items)
     lines = [[]]  # 每行一个 unit 列表；换行是硬边界
     seen = set()
     for seg in _split_segments(text):
@@ -380,7 +399,7 @@ def sanitize_prompt(text, clean_weights=True, weight_mode="normalize",
             # 块内内容独立去重（全新 seen），不与块外互吃；块内不拆行
             inner_units = _render_line(inner.replace("\n", " "), set(),
                                        clean_weights, weight_mode,
-                                       min_weight, max_weight, dedupe, fmt)
+                                       min_weight, max_weight, dedupe, fmt, delete_keys)
             inner_str = ", ".join(inner_units)
             lines[-1].append(f"{open_tok} {inner_str} {close_tok}" if inner_str
                              else f"{open_tok} {close_tok}")
@@ -391,7 +410,7 @@ def sanitize_prompt(text, clean_weights=True, weight_mode="normalize",
                 if i > 0:
                     lines.append([])
                 lines[-1].extend(_render_line(part, seen, clean_weights, weight_mode,
-                                              min_weight, max_weight, dedupe, fmt))
+                                              min_weight, max_weight, dedupe, fmt, delete_keys))
     rendered = [", ".join(x for x in ln if x) for ln in lines]
     rendered = [ln for ln in rendered if ln.strip()]
     return "\n".join(rendered)
@@ -400,8 +419,8 @@ def sanitize_prompt(text, clean_weights=True, weight_mode="normalize",
 class PromptSanitizer:
     """Prompt Sanitizer：纯提示词清洗节点（权重清洗 / 去重 / 格式化，三个独立开关）。
 
-    输入是纯 string 端口（forceInput：节点左侧只有一个输入插口，没有可打字的文本框）。
-    管线固定：权重清洗 -> 去重 -> 格式化；输出保序。
+    上游提示词使用纯 string 端口；末尾多行框可选填待删除的词项。
+    命中的整项在权重清洗和去重之前过滤；输出保序。
     换行是硬边界：按行处理、行间保留换行、空行删掉。
     格式化（format）额外做句读标点归并（连续标点串压成一个，句号优先；详见
     sanitize_prompt 的说明）。
@@ -437,6 +456,12 @@ class PromptSanitizer:
                 "default": True,
                 "tooltip": "格式化：下划线变空格、连续空白压缩、句读标点归并（连续一串标点压成一个，句号优先；!!/?? 豁免）。换行保留为行边界、逗号统一 ', ' 连接恒生效",
             }),
+        }, "optional": {
+            "delete_items": ("STRING", {
+                "default": "", "multiline": True, "display_name": "删除词项",
+                "placeholder": "删除词项",
+                "tooltip": "换行或中英文逗号分隔；整项匹配，忽略大小写、权重、下划线与多余空白。留空只做常规清洗。",
+            }),
         }}
 
     RETURN_TYPES = ("STRING",)
@@ -446,7 +471,7 @@ class PromptSanitizer:
     OUTPUT_NODE = False
 
     def sanitize(self, string, clean_weights, weight_mode,
-                 min_weight, max_weight, dedupe, format):
+                 min_weight, max_weight, dedupe, format, delete_items=""):
         return (sanitize_prompt(
             string,
             clean_weights=clean_weights,
@@ -455,4 +480,5 @@ class PromptSanitizer:
             max_weight=max_weight,
             dedupe=dedupe,
             fmt=format,
+            delete_items=delete_items,
         ),)

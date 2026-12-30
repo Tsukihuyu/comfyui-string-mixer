@@ -25,7 +25,8 @@ String Mixer 系列 — ComfyUI 节点
   * 单行 STRING，默认一个空格。
   * 支持把字面的 \\n / \\t 解码为真实换行 / Tab，方便做换行分隔。
 
-PromptSanitizer -> Prompt Sanitizer（纯清洗节点，输入是 forceInput 的 string 端口，没有文本框）：
+PromptSanitizer -> Prompt Cleaner（上游提示词走字符串端口，底部可选填删除词项）：
+  * 删除词项：按换行或中英文逗号分隔，忽略大小写、权重及空白写法，整项匹配删除。
   三段固定管线：权重清洗 -> 去重 -> 格式化，三个功能各自独立开关。
   * 换行是硬边界：按行处理，行内仍按 ", " 连接词项，行间保留换行，空行删掉
     （CRLF / CR 先归一成 LF）。不受 format 开关影响。

@@ -145,11 +145,36 @@ for name, cls, n in [
 print("== PromptSanitizer (Prompt Sanitizer) ==")
 PS = mod.PromptSanitizer
 req = PS.INPUT_TYPES()["required"]
+optional = PS.INPUT_TYPES().get("optional", {})
 check("INPUT_TYPES 键完整",
       set(req),
       {"string", "clean_weights", "weight_mode", "min_weight", "max_weight", "dedupe", "format"})
 check("显示名", mod.NODE_DISPLAY_NAME_MAPPINGS["PromptSanitizer"], "🧼 提示词净化 / Prompt Cleaner")
 check("输入 string 是纯端口（forceInput，无文本框）", req["string"][1].get("forceInput"), True)
+check("删除词项是可选多行框", optional.get("delete_items", (None, {}))[1].get("multiline"), True)
+check("删除词项默认为空", optional.get("delete_items", (None, {}))[1].get("default"), "")
+check("整项删除忽略大小写、权重、下划线与多余空格",
+      run(PS, string="1girl, (MASTERPIECE:1.3), best_quality, Best   Quality, blue eyes",
+          delete_items="masterpiece， best quality"), "1girl, blue eyes")
+check("不删包含该词的其他词项，也不解释正则或通配符",
+      run(PS, string="cat, (CAT:1.3), cat ears, catgirl, a girl with a cat, dog, dog*",
+          delete_items="cat\ndog*"), "cat ears, catgirl, a girl with a cat, dog")
+check("关闭常规清洗仍删除全部命中，保留其他项的原写法",
+      run(PS, string="(red_hair:1.3), red hair:1.2, [red hair], BLUE_EYES, BLUE_EYES",
+          clean_weights=False, dedupe=False, format=False, delete_items="red hair"),
+      "BLUE_EYES, BLUE_EYES")
+check("受保护标记不删，块内普通词和块外普通词都删",
+      run(PS, string="cat, <|style|> ((Cat)) <|/style|>, dog, <|subject|>",
+          delete_items="cat, <|style|>, <|/style|>, <|subject|>"),
+      "<|style|> <|/style|>, dog, <|subject|>")
+check("删除清空整行时不留空行，保留其他行的顺序",
+      run(PS, string="a, cat\ncat\ndog, cat", delete_items="， CAT, " + chr(13) + chr(10)), "a\ndog")
+check("全部词项命中可输出空串", run(PS, string="cat, (cat:1.3)", delete_items="cat"), "")
+check("删除框只有空项时不改变常规清洗结果",
+      run(PS, string="a。，b\n (cat:1.0), CAT, blue_eyes", delete_items="\n，\t,  "),
+      run(PS, string="a。，b\n (cat:1.0), CAT, blue_eyes"))
+check("逗号在权重括号内时仍按完整词项匹配",
+      run(PS, string="a, (a, b:1.5), c", delete_items="(a, b:1.3)"), "a, c")
 
 # 权重清洗 - normalize
 check("标准 (w:1.5) 原样", run(PS, string="(sky:1.5), cloud"), "(sky:1.5), cloud")
