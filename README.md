@@ -69,6 +69,8 @@ git clone https://github.com/Tsukihuyu/comfyui-string-mixer.git custom_nodes/com
 
 **把杂乱的文本接进来，输出清理后的文本。** 权重处理、去重、格式化可以分别开关。格式化会归并重复标点；换行仍保留，不把多段文字挤成一行。
 
+底部「删除词项」可填一行一项，也可用中英文逗号分隔。只删除完整词项，比对时忽略大小写、权重，下划线和连续空白都视作一个空格。比如 `cat` 会删掉 `(CAT:1.3)`，但保留 `black cat`。留空时沿用原有清洗行为。
+
 ![提示词净化：左侧原文有重复词和多余标点，右侧是实际输出](docs/images/nodes2/prompt-cleaner.png)
 
 ### 提示词文件 / Prompt File

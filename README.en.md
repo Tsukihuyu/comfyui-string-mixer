@@ -69,6 +69,8 @@ Every screenshot below shows the real **ComfyUI Nodes 2.0** interface with worki
 
 **Connect messy text and get a clean result.** Weight handling, deduplication, and formatting have separate switches. Formatting folds repeated punctuation while preserving line breaks, so several paragraphs do not turn into one line.
 
+The bottom field (删除词项) accepts one item per line or items separated by either `,` or `，`. It deletes whole items only, ignoring case and weights and treating underscores and runs of whitespace as spaces. For example, `cat` removes `(CAT:1.3)` but keeps `black cat`. Leave it blank to use the regular cleanup only.
+
 ![Prompt Cleaner shows messy input and the actual cleaned result side by side](docs/images/nodes2/prompt-cleaner.png)
 
 ### Prompt File
