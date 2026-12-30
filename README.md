@@ -87,10 +87,9 @@ git clone https://github.com/Tsukihuyu/comfyui-string-mixer.git custom_nodes/com
 
 ## 最新版本
 
-**[4.0.0](https://github.com/Tsukihuyu/comfyui-string-mixer/releases/tag/v4.0.0)** · [查看 GitHub Releases](https://github.com/Tsukihuyu/comfyui-string-mixer/releases)
+**[4.1.0](https://github.com/Tsukihuyu/comfyui-string-mixer/tree/v4.1.0)** · [查看 GitHub Releases](https://github.com/Tsukihuyu/comfyui-string-mixer/releases)
 
-- Mix 3/5/7 增加 Queue 自动优化和示例 Skill，优化结果可在面板查看。
-- Skill 下拉保持同排，Mix 最小宽度 360 px；炸词改用勾和短横，并修复保存后重开工作流时逐词锁不生效的问题。
+- 提示词净化新增「删除词项」多行框：只删除完整匹配项，留空维持原有行为。升级后无需重挂旧工作流中的净化节点。
 - **不兼容变更**：Skill Writer、Skill Layout 已移除。仍引用这两个节点的旧工作流如需原样运行，请保留 3.3.0。新版自动优化不负责布局编译。
 
 ## 数据来源与致谢

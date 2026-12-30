@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-string-mixer"
-version = "4.0.0"
+version = "4.1.0"
 description = "ComfyUI prompt toolkit: split, mix, clean, and optimize text with Skills during execution. 提示词拆分、混合、清洗和队列优化。"
 license = { text = "MIT" }
 requires-python = ">=3.10"

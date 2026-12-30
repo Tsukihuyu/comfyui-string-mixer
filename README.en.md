@@ -87,10 +87,9 @@ The bottom field (删除词项) accepts one item per line or items separated by 
 
 ## Latest release
 
-**[4.0.0](https://github.com/Tsukihuyu/comfyui-string-mixer/releases/tag/v4.0.0)** · [GitHub Releases](https://github.com/Tsukihuyu/comfyui-string-mixer/releases)
+**[4.1.0](https://github.com/Tsukihuyu/comfyui-string-mixer/tree/v4.1.0)** · [GitHub Releases](https://github.com/Tsukihuyu/comfyui-string-mixer/releases)
 
-- Text Mix 3/5/7 can optimize boxes during queue execution. Includes an example Skill and a result comparison in the panel.
-- The Skill picker stays on a fixed row with a 360 px minimum node width. Chip switches use checks and dashes, and saved word locks are restored when a workflow reopens.
+- Prompt Cleaner adds an optional multiline deletion list. It removes whole items only and preserves existing behavior when blank. No need to replace Prompt Cleaner nodes in saved workflows.
 - **Breaking:** Skill Writer and Skill Layout were removed. Keep 3.3.0 if you need to run an existing workflow that uses them. Automatic optimization does not compile layouts.
 
 ## Data and credits
